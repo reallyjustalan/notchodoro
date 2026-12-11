@@ -18,7 +18,10 @@ final class SessionLog {
     static let header = "schema,id,date,type,start,end,planned_sec,actual_sec,overtime_sec,outcome,timer_preset"
     static let v1Header = "date,type,start,end,planned_min,actual_min,overtime_min,outcome"
 
-    struct Entry {
+    /// Posted whenever the log file changes (session saved, deleted, restored).
+    static let changed = Notification.Name("NotchodoroSessionLogChanged")
+
+    struct Entry: Identifiable {
         var id: String
         var date: String
         var type: String
@@ -139,6 +142,48 @@ final class SessionLog {
         }
         _ = try? h.seekToEnd()
         try? h.write(contentsOf: data)
+        NotificationCenter.default.post(name: Self.changed, object: self)
+    }
+
+    // MARK: - Editing
+
+    /// Removes sessions by id. Returns the removed raw rows (for undo). Unparseable lines are kept untouched.
+    @discardableResult
+    func delete(ids: Set<String>) -> [String] {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        guard let header = lines.first else { return [] }
+        var kept = [header], removed: [String] = []
+        for line in lines.dropFirst() {
+            let c = Self.parseCSVLine(line)
+            if c.count > 1, ids.contains(c[1]) { removed.append(line) } else { kept.append(line) }
+        }
+        guard !removed.isEmpty, write(kept) else { return [] }
+        return removed
+    }
+
+    /// Puts previously deleted rows back, in chronological order.
+    func restore(_ rows: [String]) {
+        guard !rows.isEmpty, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        guard let header = lines.first else { return }
+        let start: (String) -> Date = { [isoFormat] line in
+            let c = Self.parseCSVLine(line)
+            return c.count > 4 ? isoFormat.date(from: c[4]) ?? .distantPast : .distantPast
+        }
+        let body = (Array(lines.dropFirst()) + rows).sorted { start($0) < start($1) }
+        write([header] + body)
+    }
+
+    @discardableResult
+    private func write(_ lines: [String]) -> Bool {
+        do {
+            try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            NotificationCenter.default.post(name: Self.changed, object: self)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private func row(_ e: Entry) -> String {

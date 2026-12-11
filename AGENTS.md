@@ -32,6 +32,10 @@ defaults delete com.alan.notchodoro.test; rm -rf /tmp/NTest.app ~/Library/Prefer
 ```
 Note: `defaults write` from outside isn't picked up live; restart the app to apply it.
 
+Log logic can be tested without the UI by compiling the model files with a small `main.swift`
+(`cd Sources/Notchodoro && swiftc SessionLog.swift Engine.swift Settings.swift Profiles.swift /tmp/main.swift`)
+and running it with `NOTCHODORO_LOG_DIR` pointing at a scratch copy of a log.
+
 Gotchas:
 - Build only needs the Command Line Tools, which ship **without SwiftUI macro plugins**, so `@State`
   (and `@Observable`, `#Preview`) won't compile. Use `ObservableObject` + `@Published` with `@ObservedObject`,

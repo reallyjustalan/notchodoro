@@ -40,7 +40,7 @@ final class SettingsWindowController {
         add(TimersPane(), "Timers", "timer")
         add(ThemesPane(preview: preview), "Themes", "paintpalette")
         add(GeneralPane(model: GeneralModel(), preview: preview), "General", "gearshape")
-        add(LogPane(log: log), "Log", "list.bullet.rectangle")
+        add(LogPane(model: LogModel(log: log)), "Log", "list.bullet.rectangle")
 
         let w = NSWindow(contentViewController: tabs)
         w.styleMask = [.titled, .closable]
@@ -508,52 +508,6 @@ private struct GeneralPane: View {
                         model.restored = true
                     }
                     .disabled(model.restored)
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
-
-// MARK: - Log
-
-private struct LogPane: View {
-    let log: SessionLog
-
-    private let columns: [(String, String)] = [
-        ("schema", "Format version (2)"),
-        ("id", "Unique session ID — use it to avoid importing a session twice"),
-        ("date", "Local day the session started (YYYY-MM-DD)"),
-        ("type", "work · short_break · long_break"),
-        ("start / end", "ISO-8601 time with UTC offset"),
-        ("planned_sec", "Planned length, seconds"),
-        ("actual_sec", "How long it actually ran, seconds"),
-        ("overtime_sec", "Time past the planned length, seconds"),
-        ("outcome", "completed · stopped_early · app_quit"),
-        ("timer_preset", "Name of the timer preset used"),
-    ]
-
-    var body: some View {
-        Form {
-            Section {
-                LabeledContent("File") {
-                    Text(log.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .textSelection(.enabled).font(.callout.monospaced()).foregroundStyle(.secondary)
-                }
-                HStack {
-                    Spacer()
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([log.url]) }
-                    Button("Open Log") { NSWorkspace.shared.open(log.url) }
-                }
-            }
-            Section("Columns") {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    ForEach(columns, id: \.0) { name, desc in
-                        GridRow {
-                            Text(name).font(.callout.monospaced())
-                            Text(desc).font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
                 }
             }
         }

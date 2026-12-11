@@ -10,7 +10,7 @@ A tiny macOS menu bar pomodoro timer that draws a progress line around the MacBo
     palettes: Catppuccin Mocha & Latte, Kanagawa, Tokyo Night, Dracula, Nord, Gruvbox, Solarized, Rosé Pine, Monokai, One Dark.
     Changes preview live on the real ring / screen edges. Less common options sit under *More options*.
   - **General**: sound, ring shape (around the notch / along the top edge), notch card, login.
-  - **Log**: file location and columns.
+  - **Log**: every session as a card, grouped by day, with today / this week totals. Hover a card to delete it (Undo for a few seconds).
 
   Timers and themes are independent; switch either from the menu (**Timer ▸**, **Theme ▸**).
 - **Alerts** (per theme, separately for when focus ends and when a break ends). Each is explicit:
@@ -107,7 +107,8 @@ Sources/Notchodoro/
   StatusController.swift  menu bar title + dropdown (Timer ▸, Theme ▸, Settings…)
   SettingsWindow.swift    Settings window (SwiftUI): Timers, Themes, General, Log
   Profiles.swift          timer presets + themes (built-ins, storage, migration)
-  SessionLog.swift        CSV log v2: writing, reading, v1 migration
+  SessionLog.swift        CSV log v2: writing, reading, deleting / restoring, v1 migration
+  LogView.swift           Settings → Log: session cards, totals, delete + undo
   Settings.swift          UserDefaults-backed preferences
   Sound.swift             end-of-session chime
 ```
