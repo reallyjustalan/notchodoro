@@ -47,8 +47,14 @@ CURRENT="$(pb 'Print :CFBundleShortVersionString')"
 BUILD_NUM="$(pb 'Print :CFBundleVersion')"
 RESUME=0
 if [[ "$CURRENT" == "$VERSION" ]] && git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-    RESUME=1 # version already bumped + tagged by an earlier run; continue from the release step
-    echo "Resuming: $TAG already committed and tagged."
+    # Bumped + tagged by an earlier run. Only resume if that run didn't finish (cask not updated yet);
+    # never rebuild/re-upload a version users can already install.
+    CASK_VERSION="$(gh api "repos/$TAP_REPO/contents/$CASK" -H "Accept: application/vnd.github.raw" \
+        | sed -nE 's/^  version "(.*)"/\1/p')"
+    [[ -n "$CASK_VERSION" ]] || die "couldn't read the cask version from $TAP_REPO"
+    [[ "$CASK_VERSION" != "$VERSION" ]] || die "$VERSION is already released (cask is at $VERSION); pick a newer version"
+    RESUME=1
+    echo "Resuming: $TAG already committed and tagged; cask still at $CASK_VERSION."
 else
     [[ -z "$(git status --porcelain)" ]] || die "working tree not clean; commit or stash first"
     newest="$(printf '%s\n%s\n' "$CURRENT" "$VERSION" | sort -V | tail -1)"
