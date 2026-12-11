@@ -19,6 +19,7 @@ Restart the app after toggling. Always turn it off when done.
 
 Don't touch the user's real log at `~/Library/Application Support/Notchodoro/log.csv`. When testing anything
 that writes to the log, point the app at a scratch folder: `NOTCHODORO_LOG_DIR=$(mktemp -d) build/Notchodoro.app/Contents/MacOS/Notchodoro`.
+Added sounds likewise: `NOTCHODORO_SOUNDS_DIR=$(mktemp -d)`. Don't play audible sounds in tests without asking.
 Other dev hooks (`--settings <tab>`, `--start work`, `--snapshot-tab`) are listed in README → Dev hooks.
 
 For anything that writes settings (importing themes, switching themes, etc.), test a copy of the app with its

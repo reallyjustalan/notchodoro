@@ -24,7 +24,10 @@
   Timers and themes are independent; switch either from the menu (**Timer ▸**, **Theme ▸**).
 - **Alerts** (per theme, separately for when focus ends and when a break ends). Each is explicit:
   ring colour (switch instantly / change gradually over N s), screen edges (off / brief glow / stay lit / pulse),
-  fade-in, brightness, pulse speed, and sound. Presets fill these in: Minimal, Gentle, Standard, Maximal, Flashing.
+  fade-in, brightness, pulse speed, and sound: which sound (the Mac's built-ins, `~/Library/Sounds`, or your own
+  audio files via *Add Sound…*), volume, and repeat (once / 3 times / until you act). Long files fade out after 30 s
+  unless they repeat until you act; any sound stops when you start the next step.
+  Presets fill these in: Minimal, Gentle, Standard, Maximal, Flashing.
   Muted in Settings → General silences every alert. Pulse turns steady if Reduce Motion is on.
 - **Community themes**: `.notchodoro-theme` files; double-click or drag one onto Settings → Themes to add it.
   Format and sharing: [themes/README.md](themes/README.md).
@@ -121,7 +124,7 @@ tools/make-icon.sh        renders assets/icon.svg → Resources/AppIcon.icns (ne
   SessionLog.swift        CSV log v2: writing, reading, deleting / restoring, v1 migration
   LogView.swift           Settings → Log: summary squares, heatmap, session list, delete + undo
   Settings.swift          UserDefaults-backed preferences
-  Sound.swift             end-of-session chime
+  Sound.swift             alert sounds: library (Mac / ~/Library/Sounds / added), import, playback
 ```
 
 ## Dev hooks
@@ -134,5 +137,6 @@ $APP --start work                    # start a session on launch: work | short |
 $APP --preview-alert work            # play the active theme's alert preview: work | break
 $APP --export-themes themes          # rewrite the built-in theme files in themes/ and quit
 NOTCHODORO_LOG_DIR=/tmp/x $APP       # use a scratch log folder instead of the real one
+NOTCHODORO_SOUNDS_DIR=/tmp/s $APP    # use a scratch folder for added sounds
 ```
 (Glass doesn't render offscreen, so snapshot backgrounds appear plain; they're for checking layout.)

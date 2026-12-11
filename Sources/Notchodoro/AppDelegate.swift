@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.onPlannedTimeReached = { [weak self] phase in
             let theme = Settings.shared.theme
             let alert = theme.alert(for: phase)
-            Sound.play(for: phase, level: Self.soundLevel(alert))
+            Sound.play(name: alert.soundName, for: phase, level: Self.soundLevel(alert), repeat: alert.soundRepeat)
             if alert.edges == .brief { self?.glow.brief(GlowLook(theme: theme, phase: phase), alert) }
             // steady / pulse last the whole overtime: handled in refresh().
         }
@@ -106,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Sound.stop(fade: false)
         engine.shutdown()
     }
 
@@ -129,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var alertPreviewWork: DispatchWorkItem?
+    private var soundPreviewEnd: DispatchWorkItem?
 
     /// Live preview while a theme is edited in Settings.
     private func previewTheme(_ change: ThemeChange) {
@@ -150,6 +152,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let alert = theme.alert(for: phase)
                     let duration = self.glow.preview(GlowLook(theme: theme, phase: phase), alert)
                     self.overlay.previewAlert(phase, duration: duration)
+                    // Sound too; audible even when General is muted (you're choosing it), unless this alert's sound is Off.
+                    var level = Self.soundLevel(alert)
+                    if level == .off && alert.sound != .off { level = .soft }
+                    Sound.play(name: alert.soundName, for: phase, level: level, repeat: alert.soundRepeat)
+                    self.soundPreviewEnd?.cancel()
+                    let end = DispatchWorkItem { MainActor.assumeIsolated { Sound.stop() } }
+                    self.soundPreviewEnd = end
+                    DispatchQueue.main.asyncAfter(deadline: .now() + max(4, duration + 1.5), execute: end)
                 }
             }
             alertPreviewWork = work
@@ -182,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if session != lastSession {
             lastSession = session
             glow.off()
+            Sound.stop() // e.g. a song set to repeat until you act
         }
         // Alerts that last the whole overtime.
         let theme = Settings.shared.theme

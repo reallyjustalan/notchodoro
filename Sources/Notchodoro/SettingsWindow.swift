@@ -310,7 +310,15 @@ private struct ThemesPane: View {
                 HStack(spacing: 8) {
                     Picker("Preset", selection: Binding<AlertStyle?>(
                         get: { a.preset },
-                        set: { if let style = $0 { var t = store.theme; t[keyPath: akp] = style.config; store.updateTheme(t); preview(.alert(phase)) } }
+                        set: {
+                            guard let style = $0 else { return }
+                            var t = store.theme
+                            var c = style.config
+                            c.soundName = t[keyPath: akp].soundName // presets don't change which sound
+                            t[keyPath: akp] = c
+                            store.updateTheme(t)
+                            preview(.alert(phase))
+                        }
                     )) {
                         ForEach(AlertStyle.allCases) { Text($0.title).tag(Optional($0)) }
                         if a.preset == nil { Text("Custom").tag(AlertStyle?.none) }
@@ -342,9 +350,42 @@ private struct ThemesPane: View {
             if a.edges == .pulse {
                 SliderRow(title: "Pulse every", value: alertBind(akp, \.pulseEvery, phase), range: lim.pulseEvery, step: 0.1) { seconds($0) }
             }
-            Picker("Sound", selection: alertBind(akp, \.sound, phase)) {
+            soundRow(akp, phase, a)
+            Picker("Volume", selection: alertBind(akp, \.sound, phase)) {
                 ForEach(AlertSound.allCases) { Text($0.title).tag($0) }
             }
+            if a.sound != .off {
+                Picker("Repeat", selection: alertBind(akp, \.soundRepeat, phase)) {
+                    ForEach(SoundRepeat.allCases) { Text($0.title).tag($0) }
+                }
+            }
+        }
+    }
+
+    /// Which sound: default, yours (added + ~/Library/Sounds), or the Mac's built-in ones.
+    private func soundRow(_ akp: WritableKeyPath<Theme, AlertConfig>, _ phase: Phase, _ a: AlertConfig) -> some View {
+        let library = Sound.library()
+        let yours = library.filter { $0.source != .system }, mac = library.filter { $0.source == .system }
+        let fallback = Sound.defaultName(for: phase)
+        let missing = a.soundName.map { name in !library.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame } } ?? false
+        let set: (String?) -> Void = { alertBind(akp, \.soundName, phase).wrappedValue = $0 }
+        return LabeledContent("Sound") {
+            Menu {
+                Button("Default (\(fallback))") { set(nil) }
+                if !yours.isEmpty {
+                    Section("Your sounds") { ForEach(yours) { item in Button(item.name) { set(item.name) } } }
+                }
+                Section("Mac sounds") { ForEach(mac) { item in Button(item.name) { set(item.name) } } }
+                Divider()
+                Button("Add Sound…") { if let name = Sound.chooseAndImport() { set(name) } }
+                Button("Show Sounds Folder") {
+                    try? FileManager.default.createDirectory(at: Sound.addedFolder, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(Sound.addedFolder)
+                }
+            } label: {
+                Text(a.soundName.map { missing ? "\($0) (missing → \(fallback))" : $0 } ?? "Default (\(fallback))")
+            }
+            .fixedSize()
         }
     }
 

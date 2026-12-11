@@ -116,7 +116,9 @@ struct AlertConfig: Codable, Hashable {
     var fadeIn = 0.6          // seconds for the edge glow to appear, 0.2–120
     var brightness = 1.0      // edge glow level it settles at, 0.1–1
     var pulseEvery = 1.4      // seconds per pulse, 0.6–4
-    var sound = AlertSound.general
+    var sound = AlertSound.general     // volume
+    var soundName: String? = nil       // which sound; nil = default (Glass for focus, Hero for breaks)
+    var soundRepeat = SoundRepeat.once
 
     static let limits = (ringEase: 0.0...300.0, fadeIn: 0.2...120.0, brightness: 0.1...1.0, pulseEvery: 0.6...4.0)
 
@@ -131,7 +133,8 @@ struct AlertConfig: Codable, Hashable {
 
     /// Only the settings that matter for the chosen edge mode (for comparing against presets).
     private var essence: [String] {
-        var e = ["\(Int(ringEase.rounded()))", edges.rawValue, sound.rawValue]
+        // The sound's name isn't part of a preset (pick any sound with any preset); its volume and repeat are.
+        var e = ["\(Int(ringEase.rounded()))", edges.rawValue, sound.rawValue, soundRepeat.rawValue]
         if edges != .off { e += [String(format: "%.1f", fadeIn), String(format: "%.2f", brightness)] }
         if edges == .pulse { e.append(String(format: "%.1f", pulseEvery)) }
         return e
@@ -144,12 +147,13 @@ struct AlertConfig: Codable, Hashable {
     // File keys
     private enum K: String, CodingKey {
         case ringEase = "ring_ease", edges, fadeIn = "fade_in", brightness, pulseEvery = "pulse_every", sound
+        case soundName = "sound_name", soundRepeat = "repeat"
     }
 
     init(ringEase: Double = 0, edges: EdgeMode = .brief, fadeIn: Double = 0.6, brightness: Double = 1,
-         pulseEvery: Double = 1.4, sound: AlertSound = .general) {
-        (self.ringEase, self.edges, self.fadeIn, self.brightness, self.pulseEvery, self.sound)
-            = (ringEase, edges, fadeIn, brightness, pulseEvery, sound)
+         pulseEvery: Double = 1.4, sound: AlertSound = .general, soundName: String? = nil, soundRepeat: SoundRepeat = .once) {
+        (self.ringEase, self.edges, self.fadeIn, self.brightness, self.pulseEvery, self.sound, self.soundName, self.soundRepeat)
+            = (ringEase, edges, fadeIn, brightness, pulseEvery, sound, soundName, soundRepeat)
     }
 
     /// Accepts a preset name ("gentle") or an object with any subset of the fields.
@@ -166,6 +170,20 @@ struct AlertConfig: Codable, Hashable {
         c.brightness = (try? k.decodeIfPresent(Double.self, forKey: .brightness)) ?? c.brightness
         c.pulseEvery = (try? k.decodeIfPresent(Double.self, forKey: .pulseEvery)) ?? c.pulseEvery
         c.sound = (try? k.decodeIfPresent(String.self, forKey: .sound)).flatMap { AlertSound(rawValue: $0.lowercased()) } ?? c.sound
+        if let name = (try? k.decodeIfPresent(String.self, forKey: .soundName)) ?? nil {
+            let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+            c.soundName = trimmed.isEmpty ? nil : trimmed
+        }
+        if let rep = (try? k.decodeIfPresent(String.self, forKey: .soundRepeat)).flatMap({ SoundRepeat(rawValue: $0.lowercased()) }) {
+            c.soundRepeat = rep
+        } else {
+            // Saved before "repeat" existed: take it from the preset the rest matches, so it isn't shown as Custom.
+            for style in AlertStyle.allCases {
+                var probe = c
+                probe.soundRepeat = style.config.soundRepeat
+                if probe.preset == style { c.soundRepeat = probe.soundRepeat; break }
+            }
+        }
         self = c.clamped()
     }
 
@@ -177,6 +195,8 @@ struct AlertConfig: Codable, Hashable {
         try k.encode(brightness, forKey: .brightness)
         try k.encode(pulseEvery, forKey: .pulseEvery)
         try k.encode(sound.rawValue, forKey: .sound)
+        try k.encodeIfPresent(soundName, forKey: .soundName)
+        try k.encode(soundRepeat.rawValue, forKey: .soundRepeat)
     }
 }
 
@@ -190,8 +210,8 @@ enum AlertStyle: String, CaseIterable, Identifiable {
         case .minimal: return AlertConfig(edges: .off)
         case .gentle: return AlertConfig(ringEase: 60, edges: .steady, fadeIn: 45, brightness: 0.4, sound: .soft)
         case .standard: return AlertConfig(edges: .brief, fadeIn: 0.6, brightness: 1)
-        case .maximal: return AlertConfig(edges: .steady, fadeIn: 0.8, brightness: 0.7)
-        case .flashing: return AlertConfig(edges: .pulse, fadeIn: 0.3, brightness: 1, pulseEvery: 1.4)
+        case .maximal: return AlertConfig(edges: .steady, fadeIn: 0.8, brightness: 0.7, soundRepeat: .three)
+        case .flashing: return AlertConfig(edges: .pulse, fadeIn: 0.3, brightness: 1, pulseEvery: 1.4, soundRepeat: .untilAct)
         }
     }
 }
@@ -390,7 +410,7 @@ struct Theme: Identifiable, Hashable {
 //               "finished": "#39FF14", "overtime": "#FFE600", "idle": "#8A8AA0" },
 //   "ring":   { "thickness": 5, "glow": 16, "track_opacity": 0.55, "blend": "hue" },
 //   "alerts": { "focus_end": { "ring_ease": 0, "edges": "steady", "fade_in": 0.8, "brightness": 0.7,
-//                              "pulse_every": 1.4, "sound": "default" },
+//                              "pulse_every": 1.4, "sound": "default", "sound_name": "Glass", "repeat": "once" },
 //               "break_end": "flashing" },          // a preset name works too
 //   "edge_glow": { "size": 1.3, "strength": 1.0 },
 //   "card":   { "background": "clear" }

@@ -66,33 +66,36 @@ final class StatusController: NSObject, NSMenuDelegate {
     /// Template image (macOS tints it for light/dark menu bars), matching assets/menubar-icon.svg:
     /// a small notch, and a U-shaped ring around it, filled to `progress` (unfilled part faint).
     static func menuBarIcon(progress: CGFloat) -> NSImage {
+        // Glyph is vertically centred in the 18 pt box, like the system icons.
         let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            // Slightly smaller than the box, around its centre, to match SF Symbols' visual size.
+            ctx.translateBy(x: 9, y: 9.25); ctx.scaleBy(x: 0.86, y: 0.86); ctx.translateBy(x: -9, y: -9)
             let ring = CGMutablePath()
-            ring.move(to: CGPoint(x: 3.5, y: 2))
-            ring.addArc(tangent1End: CGPoint(x: 3.5, y: 11), tangent2End: CGPoint(x: 14.5, y: 11), radius: 4)
-            ring.addArc(tangent1End: CGPoint(x: 14.5, y: 11), tangent2End: CGPoint(x: 14.5, y: 2), radius: 4)
-            ring.addLine(to: CGPoint(x: 14.5, y: 2))
-            let length: CGFloat = 5 + 2 * (.pi * 2) + 3 + 5 + 1 // + round-cap slack
+            ring.move(to: CGPoint(x: 2.75, y: 3))
+            ring.addArc(tangent1End: CGPoint(x: 2.75, y: 15), tangent2End: CGPoint(x: 15.25, y: 15), radius: 4.5)
+            ring.addArc(tangent1End: CGPoint(x: 15.25, y: 15), tangent2End: CGPoint(x: 15.25, y: 3), radius: 4.5)
+            ring.addLine(to: CGPoint(x: 15.25, y: 3))
+            let length: CGFloat = 2 * (12 - 4.5) + .pi * 4.5 + (12.5 - 9) + 1 // + round-cap slack
 
             ctx.setLineWidth(2)
             ctx.setLineCap(.round)
-            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.35).cgColor)
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.4).cgColor)
             ctx.addPath(ring)
             ctx.strokePath()
             if progress > 0 {
                 ctx.setStrokeColor(NSColor.black.cgColor)
-                if progress < 1 { ctx.setLineDash(phase: 0, lengths: [max(0.01, progress * length), 40]) }
+                if progress < 1 { ctx.setLineDash(phase: 0, lengths: [max(0.01, progress * length), 60]) }
                 ctx.addPath(ring)
                 ctx.strokePath()
                 ctx.setLineDash(phase: 0, lengths: [])
             }
 
             let notch = CGMutablePath()
-            notch.move(to: CGPoint(x: 5.5, y: 2))
-            notch.addArc(tangent1End: CGPoint(x: 5.5, y: 9), tangent2End: CGPoint(x: 12.5, y: 9), radius: 2)
-            notch.addArc(tangent1End: CGPoint(x: 12.5, y: 9), tangent2End: CGPoint(x: 12.5, y: 2), radius: 2)
-            notch.addLine(to: CGPoint(x: 12.5, y: 2))
+            notch.move(to: CGPoint(x: 5, y: 2))
+            notch.addArc(tangent1End: CGPoint(x: 5, y: 12.5), tangent2End: CGPoint(x: 13, y: 12.5), radius: 2.5)
+            notch.addArc(tangent1End: CGPoint(x: 13, y: 12.5), tangent2End: CGPoint(x: 13, y: 2), radius: 2.5)
+            notch.addLine(to: CGPoint(x: 13, y: 2))
             notch.closeSubpath()
             ctx.setFillColor(NSColor.black.cgColor)
             ctx.addPath(notch)

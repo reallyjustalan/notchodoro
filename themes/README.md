@@ -24,7 +24,8 @@ The easiest way: in **Settings → Themes**, duplicate a theme (+), tweak it, th
   },
   "ring": { "thickness": 5, "glow": 10, "track_opacity": 0.55, "blend": "direct" },
   "alerts": {
-    "focus_end": { "ring_ease": 0, "edges": "steady", "fade_in": 0.8, "brightness": 0.7, "sound": "default" },
+    "focus_end": { "ring_ease": 0, "edges": "steady", "fade_in": 0.8, "brightness": 0.7,
+                   "sound": "default", "sound_name": "Submarine", "repeat": "three" },
     "break_end": "gentle"
   },
   "edge_glow": { "size": 1.0, "strength": 0.9 },
@@ -48,7 +49,9 @@ Everything except `format` is optional. Anything missing or invalid falls back t
 | `…fade_in` | seconds for the edge glow to appear, 0.2–120 |
 | `…brightness` | edge glow level, 0.1–1 |
 | `…pulse_every` | seconds per pulse, 0.6–4 |
-| `…sound` | `default` (Settings → General), `off`, `soft`, `loud` |
+| `…sound` | volume: `default` (Settings → General), `off`, `soft`, `loud` |
+| `…sound_name` | which sound, by name: a built-in Mac sound (`Basso`, `Blow`, `Bottle`, `Frog`, `Funk`, `Glass`, `Hero`, `Morse`, `Ping`, `Pop`, `Purr`, `Sosumi`, `Submarine`, `Tink`) or one the user added. Omit for the default; unknown names fall back to it |
+| `…repeat` | `once`, `three`, `until_act` |
 | `edge_glow.size` | 0.5–2 |
 | `edge_glow.strength` | 0.2–1 |
 | `card.background` | `clear`, `glass`, `frosted` |

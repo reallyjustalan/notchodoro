@@ -5,6 +5,7 @@
       "edges" : "steady",
       "fade_in" : 45,
       "pulse_every" : 1.4,
+      "repeat" : "once",
       "ring_ease" : 60,
       "sound" : "soft"
     },
@@ -13,6 +14,7 @@
       "edges" : "steady",
       "fade_in" : 45,
       "pulse_every" : 1.4,
+      "repeat" : "once",
       "ring_ease" : 60,
       "sound" : "soft"
     }
