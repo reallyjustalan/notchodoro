@@ -17,7 +17,18 @@ defaults delete com.alan.notchodoro secondsPerMinute           # off
 ```
 Restart the app after toggling. Always turn it off when done.
 
-Don't touch the user's real log at `~/Library/Application Support/Notchodoro/log.csv`.
+Don't touch the user's real log at `~/Library/Application Support/Notchodoro/log.csv`. When testing anything
+that writes to the log, point the app at a scratch folder: `NOTCHODORO_LOG_DIR=$(mktemp -d) build/Notchodoro.app/Contents/MacOS/Notchodoro`.
+Other dev hooks (`--settings <tab>`, `--start work`, `--snapshot-tab`) are listed in README → Dev hooks.
+
+Gotchas:
+- Build only needs the Command Line Tools, which ship **without SwiftUI macro plugins**, so `@State`
+  (and `@Observable`, `#Preview`) won't compile. Use `ObservableObject` + `@Published` with `@ObservedObject`,
+  or `@AppStorage`.
+- Timer presets and themes are separate on purpose (`Profiles.swift`). Timing must never come from a theme
+  and looks must never come from a timer preset. Keep the UI wording clear about which is which.
+- The log format is a public contract (README → Log format). Don't change columns without bumping `schema`
+  and adding a migration in `SessionLog.swift`.
 
 ## Releasing a new version
 

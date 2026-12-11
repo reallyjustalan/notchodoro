@@ -17,44 +17,17 @@ enum Phase: String {
 
     var isBreak: Bool { self == .shortBreak || self == .longBreak }
 
-    var color: NSColor {
-        switch self {
-        case .idle: return NSColor(white: 0.62, alpha: 1)
-        case .work: return NSColor(srgbRed: 1.00, green: 0.33, blue: 0.25, alpha: 1) // tomato
-        case .shortBreak: return NSColor(hue: startHue, saturation: 0.78, brightness: 1, alpha: 1) // sky blue
-        case .longBreak: return NSColor(hue: startHue, saturation: 0.72, brightness: 1, alpha: 1) // indigo
-        }
-    }
+    // Colours come from the selected theme.
+    @MainActor var color: NSColor { Settings.shared.theme.color(self) }
 
-    private var startHue: CGFloat {
-        switch self {
-        case .idle, .work: return 0.0   // red
-        case .shortBreak: return 0.55    // sky blue
-        case .longBreak: return 0.68     // indigo
-        }
-    }
+    /// Ring colour while filling: starts at the phase colour and shifts to the theme's "done" colour.
+    @MainActor func progressColor(_ progress: Double) -> NSColor { Settings.shared.theme.progressColor(self, progress) }
 
-    /// Progress-bar colour: starts at the phase colour and shifts to green as the loop fills.
-    /// Focus: red → orange → yellow → green. Breaks: blue → teal → green.
-    func progressColor(_ progress: Double) -> NSColor {
-        guard self != .idle else { return color }
-        let t = CGFloat(min(max(progress, 0), 1))
-        let green: CGFloat = 0.36
-        let hue = startHue + (green - startHue) * t
-        return NSColor(hue: hue, saturation: 0.8, brightness: 1, alpha: 1)
-    }
-
-    /// Colour once the planned time has passed. Focus overtime turns a steady purple
-    /// (a gentle "you're past time" cue, no flashing); breaks stay at full green.
-    var overtimeColor: NSColor {
-        switch self {
-        case .work: return NSColor(hue: 0.80, saturation: 0.7, brightness: 1, alpha: 1) // purple
-        default: return progressColor(1)
-        }
-    }
+    /// Colour once the planned time has passed (focus → theme's overtime colour; breaks stay "done").
+    @MainActor var overtimeColor: NSColor { Settings.shared.theme.overtimeColor(self) }
 
     /// Colour for the current state: progress colour, or the overtime colour once past time.
-    func displayColor(progress: Double, overtime: Bool) -> NSColor {
+    @MainActor func displayColor(progress: Double, overtime: Bool) -> NSColor {
         overtime ? overtimeColor : progressColor(progress)
     }
 }
@@ -66,6 +39,8 @@ final class PomodoroEngine {
     private(set) var phase: Phase = .idle
     private(set) var startedAt = Date()
     private(set) var planned: TimeInterval = 0
+    /// Name of the timer preset the current session was started with (logged).
+    private(set) var presetName = ""
     /// Completed focus sessions since the last long break.
     private(set) var completedInCycle = 0
 
@@ -105,6 +80,7 @@ final class PomodoroEngine {
         } else {
             startedAt = Date()
             planned = Double(Settings.shared.minutes(for: next)) * Settings.shared.secondsPerMinute
+            presetName = Settings.shared.timer.name
             endAnnounced = false
             startTimer()
         }
@@ -125,7 +101,8 @@ final class PomodoroEngine {
         let actual = end.timeIntervalSince(startedAt)
         let completed = actual >= planned
         let outcome = forced ?? (completed ? "completed" : "stopped_early")
-        log.append(phase: phase, start: startedAt, end: end, planned: planned, actual: actual, outcome: outcome)
+        log.append(phase: phase, start: startedAt, end: end, planned: planned, actual: actual,
+                   outcome: outcome, timerPreset: presetName)
         if phase == .work && completed { completedInCycle += 1 }
     }
 

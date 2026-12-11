@@ -1,15 +1,35 @@
 import Foundation
 
-/// Appends one CSV row per session to ~/Library/Application Support/Notchodoro/log.csv
+/// One CSV row per session in ~/Library/Application Support/Notchodoro/log.csv
+///
+/// Format v2 (documented in README → "Log format"):
+///   schema,id,date,type,start,end,planned_sec,actual_sec,overtime_sec,outcome,timer_preset
+///   2,6F1C…,2026-12-10,work,2026-12-10T17:37:08+11:00,2026-12-10T18:03:57+11:00,1500,1609,109,completed,Classic
+///
+/// - `schema` is on every row so each row is self-describing for importers.
+/// - `id` is a UUID: use it to de-duplicate when ingesting repeatedly.
+/// - `date` is the local calendar day the session started (for per-day totals).
+/// - `start`/`end` are ISO-8601 with the UTC offset, so they're unambiguous across time zones.
+/// - Durations are whole seconds.
+/// v1 logs (local times, decimal minutes) are migrated automatically on launch.
 @MainActor
 final class SessionLog {
-    static let header = "date,type,start,end,planned_min,actual_min,overtime_min,outcome\n"
+    static let schema = 2
+    static let header = "schema,id,date,type,start,end,planned_sec,actual_sec,overtime_sec,outcome,timer_preset"
+    static let v1Header = "date,type,start,end,planned_min,actual_min,overtime_min,outcome"
 
-    let url: URL
-    /// When true, nothing is written (used by the dev snapshot mode). Testing mode also skips writes.
-    var muted = false
-    private let dayFormat: DateFormatter
-    private let timeFormat: DateFormatter
+    struct Entry {
+        var id: String
+        var date: String
+        var type: String
+        var start: Date?
+        var end: Date?
+        var plannedSec: Int
+        var actualSec: Int
+        var overtimeSec: Int
+        var outcome: String
+        var timerPreset: String
+    }
 
     struct TodayStats {
         var focusSessions = 0
@@ -17,49 +37,103 @@ final class SessionLog {
         var breaks = 0
     }
 
+    let url: URL
+    /// When true, nothing is written (used by the dev snapshot mode). Testing mode also skips writes.
+    var muted = false
+
+    private let dayFormat: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+    private let isoFormat: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        f.timeZone = .current // "2026-12-10T17:37:08+11:00"
+        return f
+    }()
+
     init() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Notchodoro", isDirectory: true)
+        // NOTCHODORO_LOG_DIR: dev/testing override so tests never touch the real log.
+        let dir = ProcessInfo.processInfo.environment["NOTCHODORO_LOG_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Notchodoro", isDirectory: true)
         url = dir.appendingPathComponent("log.csv")
-
-        dayFormat = DateFormatter()
-        dayFormat.locale = Locale(identifier: "en_US_POSIX")
-        dayFormat.dateFormat = "yyyy-MM-dd"
-        timeFormat = DateFormatter()
-        timeFormat.locale = Locale(identifier: "en_US_POSIX")
-        timeFormat.dateFormat = "yyyy-MM-dd HH:mm:ss"
-
-        ensureFile()
+        prepareFile()
     }
 
-    private func ensureFile() {
+    // MARK: - File setup + migration
+
+    private func prepareFile() {
         let fm = FileManager.default
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !fm.fileExists(atPath: url.path) {
-            try? Self.header.write(to: url, atomically: true, encoding: .utf8)
+        guard let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty else {
+            try? (Self.header + "\n").write(to: url, atomically: true, encoding: .utf8)
+            return
+        }
+        if text.hasPrefix(Self.header) { return }
+        if text.hasPrefix(Self.v1Header), migrateFromV1(text) { return }
+        // Unrecognised (or a failed migration): keep it untouched beside the new log, start fresh.
+        let aside = url.deletingLastPathComponent()
+            .appendingPathComponent("log-unmigrated-\(Int(Date().timeIntervalSince1970)).csv")
+        try? fm.moveItem(at: url, to: aside)
+        try? (Self.header + "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// Converts a v1 log in place. Verifies the result before replacing; returns false (and changes nothing) on any problem.
+    private func migrateFromV1(_ text: String) -> Bool {
+        let local = DateFormatter()
+        local.locale = Locale(identifier: "en_US_POSIX")
+        local.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        local.timeZone = .current // v1 stored local wall-clock time; assume it was this time zone
+
+        // Older builds could glue the first row onto the header (missing newline); split it back off.
+        var body = String(text.dropFirst(Self.v1Header.count))
+        if body.hasPrefix("\n") { body.removeFirst() }
+        let rows = body.split(separator: "\n", omittingEmptySubsequences: true)
+
+        var out = [Self.header]
+        for line in rows {
+            let c = Self.parseCSVLine(String(line))
+            guard c.count >= 8,
+                  let start = local.date(from: c[2]), let end = local.date(from: c[3]),
+                  let plannedMin = Double(c[4]) else { return false }
+            let planned = Int((plannedMin * 60).rounded())
+            let actual = max(0, Int(end.timeIntervalSince(start).rounded())) // exact, unlike v1's rounded minutes
+            out.append(row(Entry(id: UUID().uuidString, date: c[0], type: c[1], start: start, end: end,
+                                 plannedSec: planned, actualSec: actual, overtimeSec: max(0, actual - planned),
+                                 outcome: c[7], timerPreset: "")))
+        }
+        let migrated = out.joined(separator: "\n") + "\n"
+        // Verify: same number of sessions, all parse back as v2.
+        let check = entries(in: migrated)
+        guard check.count == rows.count, check.allSatisfy({ $0.start != nil && $0.end != nil }) else { return false }
+        do {
+            try migrated.write(to: url, atomically: true, encoding: .utf8)
+            return true
+        } catch {
+            return false
         }
     }
 
-    func append(phase: Phase, start: Date, end: Date, planned: TimeInterval, actual: TimeInterval, outcome: String) {
+    // MARK: - Writing
+
+    func append(phase: Phase, start: Date, end: Date, planned: TimeInterval, actual: TimeInterval,
+                outcome: String, timerPreset: String) {
         guard !muted, !Settings.shared.isTestingMode else { return }
-        ensureFile()
-        let row = [
-            dayFormat.string(from: start),
-            phase.rawValue,
-            timeFormat.string(from: start),
-            timeFormat.string(from: end),
-            String(format: "%.1f", planned / 60),
-            String(format: "%.1f", actual / 60),
-            String(format: "%.1f", max(0, actual - planned) / 60),
-            outcome,
-        ].joined(separator: ",") + "\n"
+        if !FileManager.default.fileExists(atPath: url.path) { prepareFile() }
+        let p = Int(planned.rounded()), a = Int(actual.rounded())
+        let line = row(Entry(id: UUID().uuidString, date: dayFormat.string(from: start), type: phase.rawValue,
+                             start: start, end: end, plannedSec: p, actualSec: a, overtimeSec: max(0, a - p),
+                             outcome: outcome, timerPreset: timerPreset)) + "\n"
 
         guard let h = try? FileHandle(forUpdating: url) else { return }
         defer { try? h.close() }
-        let end = (try? h.seekToEnd()) ?? 0
-        var data = Data(row.utf8)
+        let endOffset = (try? h.seekToEnd()) ?? 0
+        var data = Data(line.utf8)
         // If the file was hand-edited and lost its trailing newline, don't glue rows together.
-        if end > 0, (try? h.seek(toOffset: end - 1)) != nil,
+        if endOffset > 0, (try? h.seek(toOffset: endOffset - 1)) != nil,
            let last = try? h.read(upToCount: 1), last != Data("\n".utf8) {
             data.insert(UInt8(ascii: "\n"), at: 0)
         }
@@ -67,20 +141,75 @@ final class SessionLog {
         try? h.write(contentsOf: data)
     }
 
+    private func row(_ e: Entry) -> String {
+        [String(Self.schema), e.id, e.date, e.type,
+         e.start.map(isoFormat.string(from:)) ?? "", e.end.map(isoFormat.string(from:)) ?? "",
+         String(e.plannedSec), String(e.actualSec), String(e.overtimeSec), e.outcome, e.timerPreset]
+            .map(Self.csvField).joined(separator: ",")
+    }
+
+    // MARK: - Reading
+
+    /// All logged sessions, oldest first.
+    func entries() -> [Entry] {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return entries(in: text)
+    }
+
+    private func entries(in text: String) -> [Entry] {
+        text.split(separator: "\n").dropFirst().compactMap { line in
+            let c = Self.parseCSVLine(String(line))
+            guard c.count >= 11, c[0] == String(Self.schema) else { return nil }
+            return Entry(id: c[1], date: c[2], type: c[3], start: isoFormat.date(from: c[4]), end: isoFormat.date(from: c[5]),
+                         plannedSec: Int(c[6]) ?? 0, actualSec: Int(c[7]) ?? 0, overtimeSec: Int(c[8]) ?? 0,
+                         outcome: c[9], timerPreset: c[10])
+        }
+    }
+
     func todayStats() -> TodayStats {
         var s = TodayStats()
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return s }
         let today = dayFormat.string(from: Date())
-        for line in text.split(separator: "\n").dropFirst() {
-            let c = line.split(separator: ",", omittingEmptySubsequences: false)
-            guard c.count >= 8, c[0] == today else { continue }
-            if c[1] == Phase.work.rawValue {
-                s.focusSeconds += (Double(c[5]) ?? 0) * 60
-                if c[7] == "completed" { s.focusSessions += 1 }
+        for e in entries() where e.date == today {
+            if e.type == Phase.work.rawValue {
+                s.focusSeconds += Double(e.actualSec)
+                if e.outcome == "completed" { s.focusSessions += 1 }
             } else {
                 s.breaks += 1
             }
         }
         return s
+    }
+
+    // MARK: - CSV helpers
+
+    static func csvField(_ s: String) -> String {
+        let clean = s.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+        guard clean.contains(where: { $0 == "," || $0 == "\"" }) else { return clean }
+        return "\"" + clean.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    static func parseCSVLine(_ line: String) -> [String] {
+        var fields: [String] = [], cur = "", quoted = false
+        var it = line.makeIterator()
+        while let ch = it.next() {
+            if quoted {
+                if ch == "\"" {
+                    if let next = it.next() {
+                        if next == "\"" { cur.append("\"") } else {
+                            quoted = false
+                            if next == "," { fields.append(cur); cur = "" } else { cur.append(next) }
+                        }
+                    } else { quoted = false }
+                } else { cur.append(ch) }
+            } else if ch == "\"" && cur.isEmpty {
+                quoted = true
+            } else if ch == "," {
+                fields.append(cur); cur = ""
+            } else if ch != "\r" {
+                cur.append(ch)
+            }
+        }
+        fields.append(cur)
+        return fields
     }
 }

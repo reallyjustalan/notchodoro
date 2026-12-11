@@ -20,17 +20,10 @@ final class Settings {
 
     private init() {
         d.register(defaults: [
-            "workMinutes": 25,
-            "shortBreakMinutes": 5,
-            "longBreakMinutes": 15,
-            "longBreakEvery": 4,
             "sound": SoundLevel.soft.rawValue,
-            "ringWidth": 4.0,
-            "ringGlow": 8.0,
             "showRingWhenIdle": true,
             "showMenuBarTimer": false,
             "notchTabOnHover": true,
-            "tabBackground": "clear", // clear | glass | frosted
             // Fine-tuning (set via `defaults write`, see README)
             "ringGap": 0.0,       // shift the line outward (pt)
             "ringOverfill": 8.0,  // how far the stroke extends hidden under the notch (pt)
@@ -39,33 +32,20 @@ final class Settings {
         ])
     }
 
-    var workMinutes: Int {
-        get { d.integer(forKey: "workMinutes") }
-        set { d.set(newValue, forKey: "workMinutes") }
-    }
-    var shortBreakMinutes: Int {
-        get { d.integer(forKey: "shortBreakMinutes") }
-        set { d.set(newValue, forKey: "shortBreakMinutes") }
-    }
-    var longBreakMinutes: Int {
-        get { d.integer(forKey: "longBreakMinutes") }
-        set { d.set(newValue, forKey: "longBreakMinutes") }
-    }
-    var longBreakEvery: Int {
-        get { max(1, d.integer(forKey: "longBreakEvery")) }
-        set { d.set(newValue, forKey: "longBreakEvery") }
-    }
+    // Timing comes from the selected timer preset, looks from the selected theme (see Profiles.swift).
+    var timer: TimerPreset { Profiles.shared.timer }
+    var theme: Theme { Profiles.shared.theme }
+    var workMinutes: Int { timer.focus }
+    var shortBreakMinutes: Int { timer.shortBreak }
+    var longBreakMinutes: Int { timer.longBreak }
+    var longBreakEvery: Int { max(1, timer.longBreakEvery) }
+    var ringWidth: Double { theme.ringWidth }
+    var ringGlow: Double { theme.glow }
+    var tabBackground: String { theme.tabBackground }
+
     var sound: SoundLevel {
         get { SoundLevel(rawValue: d.string(forKey: "sound") ?? "") ?? .soft }
         set { d.set(newValue.rawValue, forKey: "sound") }
-    }
-    var ringWidth: Double {
-        get { d.double(forKey: "ringWidth") }
-        set { d.set(newValue, forKey: "ringWidth") }
-    }
-    var ringGlow: Double {
-        get { d.double(forKey: "ringGlow") }
-        set { d.set(newValue, forKey: "ringGlow") }
     }
     var showRingWhenIdle: Bool {
         get { d.bool(forKey: "showRingWhenIdle") }
@@ -78,10 +58,6 @@ final class Settings {
     var notchTabOnHover: Bool {
         get { d.bool(forKey: "notchTabOnHover") }
         set { d.set(newValue, forKey: "notchTabOnHover") }
-    }
-    var tabBackground: String {
-        get { d.string(forKey: "tabBackground") ?? "clear" }
-        set { d.set(newValue, forKey: "tabBackground") }
     }
     var ringGap: Double { d.double(forKey: "ringGap") }
     var ringOverfill: Double { max(0, d.double(forKey: "ringOverfill")) }

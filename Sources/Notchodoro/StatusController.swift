@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 
 /// NSMenuItem that runs a closure.
 @MainActor
@@ -25,14 +24,14 @@ final class StatusController: NSObject, NSMenuDelegate {
     private let menu = NSMenu()
     private let engine: PomodoroEngine
     private let log: SessionLog
-    private let onSettingsChanged: () -> Void
+    private let openSettings: (SettingsWindowController.Pane?) -> Void
     private var headerItem: NSMenuItem?
     private var menuOpen = false
 
-    init(engine: PomodoroEngine, log: SessionLog, onSettingsChanged: @escaping () -> Void) {
+    init(engine: PomodoroEngine, log: SessionLog, openSettings: @escaping (SettingsWindowController.Pane?) -> Void) {
         self.engine = engine
         self.log = log
-        self.onSettingsChanged = onSettingsChanged
+        self.openSettings = openSettings
         super.init()
         menu.delegate = self
         menu.autoenablesItems = false
@@ -114,7 +113,9 @@ final class StatusController: NSObject, NSMenuDelegate {
             NSWorkspace.shared.activateFileViewerSelecting([log.url])
         })
         menu.addItem(.separator())
-        menu.addItem(settingsItem())
+        menu.addItem(timerMenu())
+        menu.addItem(themeMenu())
+        menu.addItem(ActionItem("Settings…", key: ",") { [openSettings] in openSettings(nil) })
         menu.addItem(.separator())
         menu.addItem(ActionItem("Quit Notchodoro", key: "q") { NSApp.terminate(nil) })
     }
@@ -136,88 +137,57 @@ final class StatusController: NSObject, NSMenuDelegate {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -6), in: view)
     }
 
-    private func settingsItem() -> NSMenuItem {
-        let s = Settings.shared
-        let changed = onSettingsChanged
+    /// Timer ▸ — which preset (durations) to use. Picking one applies from the next session.
+    private func timerMenu() -> NSMenuItem {
+        let store = Profiles.shared
+        let parent = NSMenuItem(title: "Timer: \(store.timer.name) (\(store.timer.summary))", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         sub.autoenablesItems = false
-
-        sub.addItem(choiceMenu("Focus length", [15, 20, 25, 30, 45, 50, 60, 90], s.workMinutes, " min") { s.workMinutes = $0 })
-        sub.addItem(choiceMenu("Short break", [3, 5, 10, 15], s.shortBreakMinutes, " min") { s.shortBreakMinutes = $0 })
-        sub.addItem(choiceMenu("Long break", [10, 15, 20, 30], s.longBreakMinutes, " min") { s.longBreakMinutes = $0 })
-        sub.addItem(choiceMenu("Long break every", [2, 3, 4, 5, 6], s.longBreakEvery, " sessions") { s.longBreakEvery = $0 })
+        for p in store.timers {
+            let i = ActionItem("\(p.name) — \(p.summary)") { store.selectTimer(p.id) }
+            i.state = p.id == store.activeTimerID ? .on : .off
+            sub.addItem(i)
+        }
         sub.addItem(.separator())
-
-        // Sound
-        let soundParent = NSMenuItem(title: "Sound: \(s.sound.title)", action: nil, keyEquivalent: "")
-        let soundMenu = NSMenu()
-        soundMenu.autoenablesItems = false
-        for level in SoundLevel.allCases {
-            let i = ActionItem(level.title) { s.sound = level; changed() }
-            i.state = s.sound == level ? .on : .off
-            soundMenu.addItem(i)
-        }
-        soundMenu.addItem(.separator())
-        soundMenu.addItem(ActionItem("Test Sound") { Sound.play(for: .work, level: s.sound == .off ? .soft : s.sound) })
-        soundParent.submenu = soundMenu
-        sub.addItem(soundParent)
-
-        // Ring
-        let widths: [(String, Double)] = [("Thin", 2.0), ("Medium", 4.0), ("Thick", 6.0), ("Chunky", 8.0)]
-        let ringParent = NSMenuItem(title: "Ring thickness", action: nil, keyEquivalent: "")
-        let ringMenu = NSMenu()
-        ringMenu.autoenablesItems = false
-        for (name, w) in widths {
-            let i = ActionItem(name) { s.ringWidth = w; changed() }
-            i.state = abs(s.ringWidth - w) < 0.01 ? .on : .off
-            ringMenu.addItem(i)
-        }
-        ringParent.submenu = ringMenu
-        sub.addItem(ringParent)
-
-        let glows: [(String, Double)] = [("Off", 0), ("Subtle", 4), ("Bright", 8), ("Max", 14)]
-        let glowParent = NSMenuItem(title: "Glow", action: nil, keyEquivalent: "")
-        let glowMenu = NSMenu()
-        glowMenu.autoenablesItems = false
-        for (name, g) in glows {
-            let i = ActionItem(name) { s.ringGlow = g; changed() }
-            i.state = abs(s.ringGlow - g) < 0.01 ? .on : .off
-            glowMenu.addItem(i)
-        }
-        glowParent.submenu = glowMenu
-        sub.addItem(glowParent)
-
-        let idle = ActionItem("Show ring when idle") { s.showRingWhenIdle.toggle(); changed() }
-        idle.state = s.showRingWhenIdle ? .on : .off
-        sub.addItem(idle)
-
-        let tab = ActionItem("Open tab when hovering the notch") { s.notchTabOnHover.toggle(); changed() }
-        tab.state = s.notchTabOnHover ? .on : .off
-        sub.addItem(tab)
-
-        let bgParent = NSMenuItem(title: "Tab background", action: nil, keyEquivalent: "")
-        let bgMenu = NSMenu()
-        bgMenu.autoenablesItems = false
-        for (name, key) in [("Clear glass", "clear"), ("Glass", "glass"), ("Frosted", "frosted")] {
-            let i = ActionItem(name) { s.tabBackground = key; changed() }
-            i.state = s.tabBackground == key ? .on : .off
-            bgMenu.addItem(i)
-        }
-        bgParent.submenu = bgMenu
-        sub.addItem(bgParent)
-
-        let timer = ActionItem("Show countdown in menu bar") { s.showMenuBarTimer.toggle(); changed() }
-        timer.state = s.showMenuBarTimer ? .on : .off
-        sub.addItem(timer)
-        sub.addItem(.separator())
-
-        let login = ActionItem("Launch at Login") { [weak self] in self?.toggleLaunchAtLogin() }
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        sub.addItem(login)
-
-        let parent = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
+        sub.addItem(ActionItem("Edit Timer Presets…") { [openSettings] in openSettings(.timers) })
         parent.submenu = sub
         return parent
+    }
+
+    /// Theme ▸ — colours, ring and alert style. Never changes timings.
+    private func themeMenu() -> NSMenuItem {
+        let store = Profiles.shared
+        let parent = NSMenuItem(title: "Theme: \(store.theme.name)", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        sub.autoenablesItems = false
+        for t in store.themes {
+            let i = ActionItem(t.name) { store.selectTheme(t.id) }
+            i.image = Self.swatch(t)
+            i.state = t.id == store.activeThemeID ? .on : .off
+            i.toolTip = "\(t.alert.title) alert — \(t.alert.summary)"
+            sub.addItem(i)
+        }
+        sub.addItem(.separator())
+        sub.addItem(ActionItem("Edit Themes…") { [openSettings] in openSettings(.themes) })
+        parent.submenu = sub
+        return parent
+    }
+
+    /// Three overlapping dots: focus, finished, overtime colours.
+    private static func swatch(_ t: Theme) -> NSImage {
+        let colors = [t.focus, t.done, t.overtime].map(\.nsColor)
+        let d: CGFloat = 10, step: CGFloat = 7
+        let size = NSSize(width: d + step * CGFloat(colors.count - 1), height: d)
+        return NSImage(size: size, flipped: false) { _ in
+            for (i, c) in colors.enumerated() {
+                let r = NSRect(x: CGFloat(i) * step, y: 0, width: d, height: d)
+                c.setFill()
+                NSBezierPath(ovalIn: r).fill()
+                NSColor.black.withAlphaComponent(0.25).setStroke()
+                NSBezierPath(ovalIn: r.insetBy(dx: 0.25, dy: 0.25)).stroke()
+            }
+            return true
+        }
     }
 
     // MARK: - Helpers
@@ -242,39 +212,6 @@ final class StatusController: NSObject, NSMenuDelegate {
         for (t, h) in options { sub.addItem(ActionItem(t, handler: h)) }
         parent.submenu = sub
         return parent
-    }
-
-    private func choiceMenu(_ title: String, _ options: [Int], _ current: Int, _ suffix: String,
-                            set: @escaping @MainActor (Int) -> Void) -> NSMenuItem {
-        let changed = onSettingsChanged
-        let parent = NSMenuItem(title: "\(title): \(current)\(suffix)", action: nil, keyEquivalent: "")
-        let sub = NSMenu()
-        sub.autoenablesItems = false
-        for o in options {
-            let i = ActionItem("\(o)\(suffix)") { set(o); changed() }
-            i.state = o == current ? .on : .off
-            sub.addItem(i)
-        }
-        parent.submenu = sub
-        return parent
-    }
-
-    private func toggleLaunchAtLogin() {
-        let svc = SMAppService.mainApp
-        do {
-            if svc.status == .enabled {
-                try svc.unregister()
-            } else {
-                try svc.register()
-                if svc.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-            }
-        } catch {
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            alert.messageText = "Couldn't change Launch at Login"
-            alert.informativeText = "\(error.localizedDescription)\n\nTip: move Notchodoro.app into /Applications first."
-            alert.runModal()
-        }
     }
 
     static func clock(_ seconds: TimeInterval) -> String {

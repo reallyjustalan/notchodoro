@@ -154,6 +154,7 @@ final class NotchOverlay {
 
         renderInterval = 0 // recompute step rate for the new path length
         lastDrawn = -1
+        track.strokeColor = nil // re-tint on the next update (theme may have changed)
     }
 
     // MARK: - State (called once a second by the engine)
