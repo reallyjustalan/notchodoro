@@ -242,7 +242,7 @@ struct Theme: Identifiable, Hashable {
     // Ring
     var ringWidth: Double     // 1–12 pt
     var glow: Double          // 0–24 pt
-    var trackOpacity = 0.55   // unfilled part of the ring, 0–1
+    var trackOpacity = 0.25   // unfilled part of the ring, 0–1 (dim, so progress is easy to read)
     var blend = RingBlend.hue
     // Alerts
     var focusAlert: AlertConfig
@@ -345,7 +345,7 @@ struct Theme: Identifiable, Hashable {
 
     /// Compact constructor for the built-ins: colours in order focus, short break, long break, finished, overtime, idle.
     private static func make(_ name: String, _ author: String, _ c: [String], width: Double = 4, glow: Double = 8,
-                             track: Double = 0.55, blend: RingBlend = .hue, focus: AlertStyle = .standard, breaks: AlertStyle = .standard,
+                             track: Double = 0.25, blend: RingBlend = .hue, focus: AlertStyle = .standard, breaks: AlertStyle = .standard,
                              edgeSize: Double = 1, edgeStrength: Double = 0.9, card: String = "clear") -> Theme {
         Theme(name: name, author: author, focus: HexColor(c[0]), shortBreak: HexColor(c[1]), longBreak: HexColor(c[2]),
               done: HexColor(c[3]), overtime: HexColor(c[4]), idle: HexColor(c[5]), ringWidth: width, glow: glow,
@@ -359,7 +359,7 @@ struct Theme: Identifiable, Hashable {
         make("Bold", "", ["#FF4A3D", "#38C3FF", "#5C5CFF", "#2EE66B", "#B65CFF", "#A0A0A0"],
              width: 6, glow: 12, focus: .maximal, breaks: .maximal),
         make("Minimal", "", ["#E6E6E6", "#A8C8E0", "#B0B0D8", "#8FD9A8", "#C9A6FF", "#808080"],
-             width: 2, glow: 0, track: 0.35, focus: .minimal, breaks: .minimal, card: "frosted"),
+             width: 2, glow: 0, track: 0.18, focus: .minimal, breaks: .minimal, card: "frosted"),
         make("Neon", "", ["#FF2BD6", "#00E5FF", "#7A5CFF", "#39FF14", "#FFE600", "#8A8AA0"],
              width: 5, glow: 16, focus: .maximal, breaks: .flashing, edgeSize: 1.3, edgeStrength: 1),
         make("Ocean", "", ["#2F6BFF", "#7DD3FC", "#818CF8", "#2EE0C0", "#FF7A59", "#8FA3B8"],
@@ -607,6 +607,17 @@ final class Profiles: ObservableObject {
         }
         offered.formUnion(TimerPreset.builtIns.map { "timer:" + $0.name } + Theme.builtIns.map { "theme:" + $0.name })
         d.set(offered.sorted(), forKey: "offeredBuiltIns")
+
+        // 2.3: the unfilled ring was too bright to read progress. Move saved themes still on the old
+        // defaults (0.55, or Minimal's 0.35) to the new ones; deliberate values are left alone.
+        if !d.bool(forKey: "migrated.trackOpacity") {
+            for i in themes.indices {
+                let v = themes[i].trackOpacity
+                if abs(v - 0.55) < 0.001 { themes[i].trackOpacity = 0.25 }
+                else if abs(v - 0.35) < 0.001 && themes[i].name == "Minimal" { themes[i].trackOpacity = 0.18 }
+            }
+            d.set(true, forKey: "migrated.trackOpacity")
+        }
 
         for k in ["workMinutes", "shortBreakMinutes", "longBreakMinutes", "longBreakEvery", "ringWidth", "ringGlow", "tabBackground"] {
             d.removeObject(forKey: k)

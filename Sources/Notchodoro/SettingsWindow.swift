@@ -411,6 +411,7 @@ private struct ThemesPane: View {
             Section("Ring") {
                 SliderRow(title: "Thickness", value: bind(\.ringWidth), range: 1...12, step: 1) { "\(Int($0)) pt" }
                 SliderRow(title: "Glow", value: bind(\.glow), range: 0...24, step: 1) { $0 == 0 ? "Off" : "\(Int($0)) pt" }
+                SliderRow(title: "Unfilled ring", value: bind(\.trackOpacity), range: 0...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
             }
             Section {
                 DisclosureGroup("More options") {
@@ -419,7 +420,6 @@ private struct ThemesPane: View {
                     Picker("Colour blend", selection: bind(\.blend)) {
                         ForEach(RingBlend.allCases) { Text($0.title).tag($0) }
                     }
-                    SliderRow(title: "Unfilled ring", value: bind(\.trackOpacity), range: 0...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
                     SliderRow(title: "Edge glow size", value: bind(\.edgeSize, .edge), range: 0.5...2, step: 0.1) { String(format: "%.1f×", $0) }
                     SliderRow(title: "Edge glow brightness", value: bind(\.edgeStrength, .edge), range: 0.2...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
                     Picker("Card background", selection: bind(\.tabBackground, .none)) {

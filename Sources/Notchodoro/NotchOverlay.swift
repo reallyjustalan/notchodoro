@@ -191,7 +191,8 @@ final class NotchOverlay {
         bar.shadowOpacity = glow > 0 ? 1 : 0
         track.shadowOffset = .zero
         track.shadowRadius = glow
-        track.shadowOpacity = glow > 0 ? 0.5 : 0
+        // The unfilled part's halo follows its opacity, so a dim track stays dim.
+        track.shadowOpacity = glow > 0 ? Float(min(0.5, s.theme.trackOpacity * 0.8)) : 0
         track.shouldRasterize = true // static between phases, so cache it (incl. glow)
         track.rasterizationScale = g.screen.backingScaleFactor
         CATransaction.commit()

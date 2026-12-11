@@ -40,7 +40,7 @@
     "blend" : "hue",
     "glow" : 16,
     "thickness" : 5,
-    "track_opacity" : 0.55
+    "track_opacity" : 0.25
   },
   "version" : 1
 }
