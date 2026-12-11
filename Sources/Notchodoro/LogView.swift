@@ -129,7 +129,7 @@ struct LogPane: View {
             SummarySquare(title: model.streak == 1 ? "Day streak" : "Days streak", value: "\(model.streak)", symbol: "flame.fill",
                           tint: Color(nsColor: theme.overtime.nsColor))
             SummarySquare(title: "Sessions done", value: "\(model.completedFocus)", symbol: "checkmark.seal.fill",
-                          tint: Color(nsColor: theme.done.nsColor))
+                          tint: doneFill)
         }
     }
 
@@ -139,7 +139,8 @@ struct LogPane: View {
         let thisWeek = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
         let start = cal.date(byAdding: .day, value: -21, to: thisWeek)!
         let byDay = model.focusByDay
-        let tint = Color(nsColor: theme.focus.nsColor)
+        let shown = (0..<28).map { LogModel.dayKey(cal.date(byAdding: .day, value: $0, to: start)!) }
+        let top = shown.map { byDay[$0] ?? 0 }.max() ?? 0
         let symbols = cal.veryShortStandaloneWeekdaySymbols
         let firstWeekday = cal.firstWeekday - 1
         return VStack(alignment: .leading, spacing: 8) {
@@ -149,7 +150,7 @@ struct LogPane: View {
                 HStack(spacing: 3) {
                     Text("Less").font(.caption2).foregroundStyle(.secondary)
                     ForEach(0..<5) { level in
-                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Self.shade(level, tint)).frame(width: 10, height: 10)
+                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(shade(level)).frame(width: 10, height: 10)
                     }
                     Text("More").font(.caption2).foregroundStyle(.secondary)
                 }
@@ -168,9 +169,9 @@ struct LogPane: View {
                             let secs = byDay[key] ?? 0
                             let future = day > Date()
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(future ? Color.clear : Self.shade(Self.level(secs), tint))
+                                .fill(future ? Color.clear : shade(Self.level(secs, max: top)))
                                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .strokeBorder(cal.isDateInToday(day) ? tint : Color.primary.opacity(future ? 0.08 : 0),
+                                    .strokeBorder(cal.isDateInToday(day) ? Color.primary.opacity(0.65) : Color.primary.opacity(future ? 0.08 : 0),
                                                   lineWidth: cal.isDateInToday(day) ? 2 : 1))
                                 .frame(height: 26)
                                 .help(future ? "" : "\(Fmt.dayTitle(key)) · \(secs > 0 ? Fmt.duration(secs) : "no focus")")
@@ -183,19 +184,25 @@ struct LogPane: View {
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.04)))
     }
 
-    /// 0 = none, then <25m, <1h, <2h, 2h+.
-    private static func level(_ secs: Int) -> Int {
-        switch secs {
-        case 0: return 0
-        case ..<1500: return 1
-        case ..<3600: return 2
-        case ..<7200: return 3
-        default: return 4
-        }
+    /// 0 = none, then 1–4 relative to the busiest day shown (like a contribution graph), so the
+    /// shading stays meaningful whether someone focuses 30 minutes a day or 6 hours.
+    private static func level(_ secs: Int, max top: Int) -> Int {
+        guard secs > 0, top > 0 else { return 0 }
+        return min(4, max(1, Int((Double(secs) / Double(top) * 4).rounded(.up))))
     }
 
-    private static func shade(_ level: Int, _ tint: Color) -> Color {
-        level == 0 ? Color.primary.opacity(0.07) : tint.opacity([0, 0.3, 0.55, 0.8, 1][level])
+    /// One colour building up: the theme's "finished" colour (calmed down), fainter on quieter days.
+    private func shade(_ level: Int) -> Color {
+        guard level > 0 else { return Color.primary.opacity(0.07) }
+        return doneFill.opacity([0, 0.3, 0.52, 0.76, 1][level])
+    }
+
+    /// The "finished" colour tuned for large filled areas: ring colours are made to glow on a thin line,
+    /// so neon ones (e.g. Classic's #33FF54) are toned down; soft palettes are left as they are.
+    private var doneFill: Color {
+        let c = theme.done.nsColor.usingColorSpace(.deviceRGB) ?? theme.done.nsColor
+        return Color(nsColor: NSColor(hue: c.hueComponent, saturation: min(c.saturationComponent, 0.62),
+                                      brightness: min(c.brightnessComponent, 0.74), alpha: 1))
     }
 
     private var empty: some View {

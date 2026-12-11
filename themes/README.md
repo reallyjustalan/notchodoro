@@ -1,5 +1,7 @@
 # Themes
 
+<img src="../assets/themes.png" width="820" alt="All built-in themes">
+
 A theme is a small JSON file ending in `.notchodoro-theme`. To use one, double-click it,
 drag it onto **Settings → Themes**, or use the share button there (Import Theme…).
 

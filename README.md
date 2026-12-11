@@ -10,6 +10,10 @@
 
 <p align="center"><code>brew install --cask reallyjustalan/tap/notchodoro</code></p>
 
+<p align="center">
+  <img src="assets/screenshot-log.png" width="560" alt="Settings → Log after a busy week: today 3h 48m, this week 23h 22m, a 5-day streak, a 4-week heatmap and the session list">
+</p>
+
 - **Ring**: sweeps around the notch as time passes, shifting from the phase colour (focus / short break / long break) to the theme's "finished" colour. Past time, a focus ring turns the theme's overtime colour (steady, no flashing).
 - **Nothing auto-advances**: when a timer ends it keeps counting overtime (`+01:23`) until you click the next step. Ending early needs a confirm.
 - **Settings** (Menu → Settings…, ⌘,):
@@ -62,6 +66,13 @@ open **System Settings → Privacy & Security** and click **Open Anyway** (or ru
 ```
 
 Details (and notes for AI agents) in [AGENTS.md](AGENTS.md).
+
+## Themes
+
+16 built in, and easy to share: a theme is one small `.notchodoro-theme` file
+([format and how to share yours](themes/README.md)). Double-click one, or drag it onto Settings → Themes.
+
+<p align="center"><img src="assets/themes.png" width="820" alt="All built-in themes: Classic, Bold, Minimal, Neon, Ocean, Catppuccin Mocha and Latte, Kanagawa, Tokyo Night, Dracula, Nord, Gruvbox, Solarized, Rosé Pine, Monokai, One Dark"></p>
 
 ## Log format
 
@@ -118,6 +129,7 @@ Sources/Notchodoro/
   ThemeFiles.swift        importing / exporting .notchodoro-theme files
 tools/make-demo-gif.swift renders assets/demo.gif (needs ffmpeg)
 tools/make-icon.sh        renders assets/icon.svg → Resources/AppIcon.icns (needs rsvg-convert)
+tools/make-theme-gallery.sh renders assets/themes.png from themes/
   StatusController.swift  menu bar title + dropdown (Timer ▸, Theme ▸, Settings…)
   SettingsWindow.swift    Settings window (SwiftUI): Timers, Themes, General, Log
   Profiles.swift          timer presets + themes (built-ins, storage, migration)

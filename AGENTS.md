@@ -34,12 +34,13 @@ defaults delete com.alan.notchodoro.test; rm -rf /tmp/NTest.app ~/Library/Prefer
 Note: `defaults write` from outside isn't picked up live; restart the app to apply it.
 
 Log logic can be tested without the UI by compiling the model files with a small `main.swift`
-(`cd Sources/Notchodoro && swiftc SessionLog.swift Engine.swift Settings.swift Profiles.swift /tmp/main.swift`)
+(`cd Sources/Notchodoro && swiftc SessionLog.swift Engine.swift Settings.swift Profiles.swift Sound.swift /tmp/main.swift`)
 and running it with `NOTCHODORO_LOG_DIR` pointing at a scratch copy of a log.
 
 Assets: `assets/icon.svg` is the app icon source; after editing it run `tools/make-icon.sh` and commit
 `Resources/AppIcon.icns`. The menu bar icon is drawn in code (`StatusController.menuBarIcon`) to match
-`assets/menubar-icon.svg`. `assets/demo.gif` comes from `tools/make-demo-gif.swift`.
+`assets/menubar-icon.svg`. `assets/demo.gif` comes from `tools/make-demo-gif.swift`; `assets/themes.png` from `tools/make-theme-gallery.sh`
+(re-run it whenever themes change). `assets/screenshot-log.png` is a real screenshot of a test copy with a simulated week.
 Show the user any visual asset before pushing it.
 
 Gotchas:
