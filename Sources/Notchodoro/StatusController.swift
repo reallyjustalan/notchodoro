@@ -44,25 +44,64 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     func refresh() {
         guard let button = statusItem.button else { return }
-        if engine.phase == .idle || !Settings.shared.showMenuBarTimer {
-            let img = NSImage(systemSymbolName: "timer", accessibilityDescription: "Notchodoro")
-            img?.isTemplate = true
-            button.image = img
-            button.attributedTitle = NSAttributedString(string: "")
-        } else {
-            button.image = nil
-            let s = NSMutableAttributedString(string: "● ", attributes: [
-                .foregroundColor: engine.phase.displayColor(progress: engine.progress, overtime: engine.isOvertime),
-                .font: NSFont.systemFont(ofSize: 10),
-                .baselineOffset: 1,
-            ])
-            s.append(NSAttributedString(string: clockText(), attributes: [
-                .foregroundColor: NSColor.labelColor,
+        // Icon: a notch with a ring that fills with the session. Only redrawn when the ring visibly moves.
+        let progress: CGFloat = engine.phase == .idle ? 0 : engine.isOvertime ? 1 : CGFloat(engine.progress)
+        let step = engine.phase == .idle ? -1 : Int((progress * 60).rounded())
+        if step != iconStep || button.image == nil {
+            iconStep = step
+            button.image = Self.menuBarIcon(progress: progress)
+        }
+        if engine.phase != .idle && Settings.shared.showMenuBarTimer {
+            button.attributedTitle = NSAttributedString(string: " " + clockText(), attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
-            ]))
-            button.attributedTitle = s
+            ])
+        } else if !button.attributedTitle.string.isEmpty {
+            button.attributedTitle = NSAttributedString(string: "")
         }
         if menuOpen { headerItem?.attributedTitle = headerTitle() }
+    }
+
+    private var iconStep = Int.min
+
+    /// Template image (macOS tints it for light/dark menu bars), matching assets/menubar-icon.svg:
+    /// a small notch, and a U-shaped ring around it, filled to `progress` (unfilled part faint).
+    static func menuBarIcon(progress: CGFloat) -> NSImage {
+        let img = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let ring = CGMutablePath()
+            ring.move(to: CGPoint(x: 3.5, y: 2))
+            ring.addArc(tangent1End: CGPoint(x: 3.5, y: 11), tangent2End: CGPoint(x: 14.5, y: 11), radius: 4)
+            ring.addArc(tangent1End: CGPoint(x: 14.5, y: 11), tangent2End: CGPoint(x: 14.5, y: 2), radius: 4)
+            ring.addLine(to: CGPoint(x: 14.5, y: 2))
+            let length: CGFloat = 5 + 2 * (.pi * 2) + 3 + 5 + 1 // + round-cap slack
+
+            ctx.setLineWidth(2)
+            ctx.setLineCap(.round)
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.35).cgColor)
+            ctx.addPath(ring)
+            ctx.strokePath()
+            if progress > 0 {
+                ctx.setStrokeColor(NSColor.black.cgColor)
+                if progress < 1 { ctx.setLineDash(phase: 0, lengths: [max(0.01, progress * length), 40]) }
+                ctx.addPath(ring)
+                ctx.strokePath()
+                ctx.setLineDash(phase: 0, lengths: [])
+            }
+
+            let notch = CGMutablePath()
+            notch.move(to: CGPoint(x: 5.5, y: 2))
+            notch.addArc(tangent1End: CGPoint(x: 5.5, y: 9), tangent2End: CGPoint(x: 12.5, y: 9), radius: 2)
+            notch.addArc(tangent1End: CGPoint(x: 12.5, y: 9), tangent2End: CGPoint(x: 12.5, y: 2), radius: 2)
+            notch.addLine(to: CGPoint(x: 12.5, y: 2))
+            notch.closeSubpath()
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.addPath(notch)
+            ctx.fillPath()
+            return true
+        }
+        img.isTemplate = true
+        img.accessibilityDescription = "Notchodoro"
+        return img
     }
 
     private func clockText() -> String {

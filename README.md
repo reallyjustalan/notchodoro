@@ -1,6 +1,14 @@
-# Notchodoro
+<p align="center"><img src="assets/icon.svg" width="128" alt="Notchodoro icon"></p>
 
-A tiny macOS menu bar pomodoro timer that draws a progress line around the MacBook notch.
+<h1 align="center">Notchodoro</h1>
+
+<p align="center">A tiny macOS menu bar pomodoro timer that draws a progress ring around the MacBook notch.</p>
+
+<p align="center">
+  <img src="assets/demo.gif" width="720" alt="The ring fills around the notch from red to green, turns purple with a screen-edge glow when time's up, and the hover card offers the next step">
+</p>
+
+<p align="center"><code>brew install --cask reallyjustalan/tap/notchodoro</code></p>
 
 - **Ring**: sweeps around the notch as time passes, shifting from the phase colour (focus / short break / long break) to the theme's "finished" colour. Past time, a focus ring turns the theme's overtime colour (steady, no flashing).
 - **Nothing auto-advances**: when a timer ends it keeps counting overtime (`+01:23`) until you click the next step. Ending early needs a confirm.
@@ -105,6 +113,8 @@ Sources/Notchodoro/
   NotchTab.swift          the hover card under the notch
   ScreenGlow.swift        screen-edge glow for Gentle / Standard / Maximal / Flashing alerts
   ThemeFiles.swift        importing / exporting .notchodoro-theme files
+tools/make-demo-gif.swift renders assets/demo.gif (needs ffmpeg)
+tools/make-icon.sh        renders assets/icon.svg → Resources/AppIcon.icns (needs rsvg-convert)
   StatusController.swift  menu bar title + dropdown (Timer ▸, Theme ▸, Settings…)
   SettingsWindow.swift    Settings window (SwiftUI): Timers, Themes, General, Log
   Profiles.swift          timer presets + themes (built-ins, storage, migration)

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Notchodoro app icon: tomato tile, black notch, green progress ring at the halfway point -->
+  <defs>
+    <radialGradient id="bg" cx="0.35" cy="0.3" r="0.95">
+      <stop offset="0" stop-color="#FF8A6B"/><stop offset="0.55" stop-color="#F0442E"/><stop offset="1" stop-color="#B8231A"/>
+    </radialGradient>
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="235" y1="0" x2="789" y2="0">
+      <stop offset="0" stop-color="#4FDC68"/><stop offset="1" stop-color="#4FDC68"/>
+    </linearGradient>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="26"/></filter>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#shadow)"/>
+  <g clip-path="url(#sq)">
+    <path d="M235 60 V340 A87 87 0 0 0 322 427 H702 A87 87 0 0 0 789 340 V60"
+          fill="none" stroke="#fff" stroke-opacity="0.5" stroke-width="58" stroke-linecap="round"/>
+    <path d="M235 60 V340 A87 87 0 0 0 322 427 H702 A87 87 0 0 0 789 340 V60" fill="none"
+          stroke="url(#ring)" stroke-width="58" stroke-linecap="round" stroke-dasharray="627 3000" opacity="0.5" filter="url(#glow)"/>
+    <path d="M235 60 V340 A87 87 0 0 0 322 427 H702 A87 87 0 0 0 789 340 V60" fill="none"
+          stroke="url(#ring)" stroke-width="58" stroke-linecap="round" stroke-dasharray="627 3000"/>
+    <path d="M262 60 V340 A60 60 0 0 0 322 400 H702 A60 60 0 0 0 762 340 V60 Z" fill="#141414"/>
+  </g>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="184.5" fill="none" stroke="#fff" stroke-opacity="0.1"/>
+</svg>

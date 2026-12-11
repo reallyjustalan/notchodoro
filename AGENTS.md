@@ -36,6 +36,11 @@ Log logic can be tested without the UI by compiling the model files with a small
 (`cd Sources/Notchodoro && swiftc SessionLog.swift Engine.swift Settings.swift Profiles.swift /tmp/main.swift`)
 and running it with `NOTCHODORO_LOG_DIR` pointing at a scratch copy of a log.
 
+Assets: `assets/icon.svg` is the app icon source; after editing it run `tools/make-icon.sh` and commit
+`Resources/AppIcon.icns`. The menu bar icon is drawn in code (`StatusController.menuBarIcon`) to match
+`assets/menubar-icon.svg`. `assets/demo.gif` comes from `tools/make-demo-gif.swift`.
+Show the user any visual asset before pushing it.
+
 Gotchas:
 - Build only needs the Command Line Tools, which ship **without SwiftUI macro plugins**, so `@State`
   (and `@Observable`, `#Preview`) won't compile. Use `ObservableObject` + `@Published` with `@ObservedObject`,
