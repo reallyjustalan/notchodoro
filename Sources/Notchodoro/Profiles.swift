@@ -26,7 +26,19 @@ struct HexColor: Codable, Hashable {
                        blue: CGFloat(v & 0xFF) / 255, alpha: 1)
     }
 
-    init(from decoder: Decoder) throws { hex = try decoder.singleValueContainer().decode(String.self) }
+    /// Accepts "#RRGGBB", "RRGGBB" or "#RGB"; nil if invalid.
+    static func parse(_ raw: String) -> HexColor? {
+        var s = raw.trimmingCharacters(in: .whitespaces).uppercased()
+        if s.hasPrefix("#") { s.removeFirst() }
+        if s.count == 3 { s = s.map { "\($0)\($0)" }.joined() }
+        guard s.count == 6, UInt32(s, radix: 16) != nil else { return nil }
+        return HexColor("#" + s)
+    }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        hex = HexColor.parse(raw)?.hex ?? "#808080"
+    }
     func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()
         try c.encode(hex)
@@ -66,33 +78,43 @@ struct TimerPreset: Codable, Identifiable, Hashable {
 
 // MARK: - Themes
 
-/// How strongly "time's up" is shown.
+/// How "time's up" is shown, from quietest to loudest. Set separately for the end of focus and of breaks.
 enum AlertStyle: String, Codable, CaseIterable, Identifiable {
-    case minimal, standard, maximal
+    case minimal   // ring changes colour, nothing else
+    case gentle    // ring eases into the new colour; screen edges fade in very slowly and faintly; sound capped at Soft
+    case standard  // screen edges glow for a few seconds
+    case maximal   // screen edges glow and stay softly lit until you act
+    case flashing  // screen edges pulse until you act
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
-    var summary: String {
-        switch self {
-        case .minimal: return "Only the notch ring changes colour."
-        case .standard: return "The screen edges glow for a few seconds, then just the ring stays lit."
-        case .maximal: return "The edges of every screen glow and stay softly lit until you start the next step."
-        }
-    }
 }
 
-struct Theme: Codable, Identifiable, Hashable {
+/// A theme: how Notchodoro looks and alerts. Never affects timing.
+/// Its JSON form is also the shareable `.notchodoro-theme` file format (see themes/README.md).
+struct Theme: Identifiable, Hashable {
     var id = UUID()
     var name: String
+    var author = ""
+    // Colours
     var focus: HexColor       // ring colour at the start of focus
-    var shortBreak: HexColor  // … of a short break
-    var longBreak: HexColor   // … of a long break
-    var done: HexColor        // colour the ring shifts to as it fills (and break overtime)
+    var shortBreak: HexColor
+    var longBreak: HexColor
+    var done: HexColor        // "finished": the ring shifts towards this as it fills; also break overtime
     var overtime: HexColor    // focus overtime
     var idle: HexColor
-    var ringWidth: Double     // pt
-    var glow: Double          // pt
+    // Ring
+    var ringWidth: Double     // 1–12 pt
+    var glow: Double          // 0–24 pt
+    var trackOpacity = 0.55   // unfilled part of the ring, 0–1
+    // Alerts
+    var focusAlert: AlertStyle
+    var breakAlert: AlertStyle
+    var edgeSize = 1.0        // screen-edge glow depth multiplier, 0.5–2
+    var edgeStrength = 0.9    // screen-edge glow brightness, 0.2–1
+    // Hover card
     var tabBackground: String // clear | glass | frosted
-    var alert: AlertStyle
+
+    func alert(for phase: Phase) -> AlertStyle { phase == .work ? focusAlert : breakAlert }
 
     func color(_ phase: Phase) -> NSColor {
         switch phase {
@@ -114,6 +136,20 @@ struct Theme: Codable, Identifiable, Hashable {
         phase == .work ? overtime.nsColor : done.nsColor
     }
 
+    func clamped() -> Theme {
+        var t = self
+        t.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        if t.name.isEmpty { t.name = "Untitled" }
+        t.author = String(author.prefix(60))
+        t.ringWidth = min(max(ringWidth, 1), 12)
+        t.glow = min(max(glow, 0), 24)
+        t.trackOpacity = min(max(trackOpacity, 0), 1)
+        t.edgeSize = min(max(edgeSize, 0.5), 2)
+        t.edgeStrength = min(max(edgeStrength, 0.2), 1)
+        if !["clear", "glass", "frosted"].contains(t.tabBackground) { t.tabBackground = "clear" }
+        return t
+    }
+
     static func blend(_ a: NSColor, _ b: NSColor, _ t: CGFloat) -> NSColor {
         let x = a.usingColorSpace(.deviceRGB) ?? a, y = b.usingColorSpace(.deviceRGB) ?? b
         var h1 = x.hueComponent, h2 = y.hueComponent
@@ -133,20 +169,153 @@ struct Theme: Codable, Identifiable, Hashable {
     static let builtIns: [Theme] = [
         Theme(name: "Bold", focus: HexColor("#FF4A3D"), shortBreak: HexColor("#38C3FF"), longBreak: HexColor("#5C5CFF"),
               done: HexColor("#2EE66B"), overtime: HexColor("#B65CFF"), idle: HexColor("#A0A0A0"),
-              ringWidth: 6, glow: 12, tabBackground: "clear", alert: .maximal),
+              ringWidth: 6, glow: 12, focusAlert: .maximal, breakAlert: .maximal, tabBackground: "clear"),
         Theme(name: "Classic", focus: HexColor("#FF5440"), shortBreak: HexColor("#38C3FF"), longBreak: HexColor("#5647FF"),
               done: HexColor("#33FF54"), overtime: HexColor("#DB4DFF"), idle: HexColor("#9E9E9E"),
-              ringWidth: 4, glow: 8, tabBackground: "clear", alert: .standard),
+              ringWidth: 4, glow: 8, focusAlert: .standard, breakAlert: .standard, tabBackground: "clear"),
         Theme(name: "Minimal", focus: HexColor("#E6E6E6"), shortBreak: HexColor("#A8C8E0"), longBreak: HexColor("#B0B0D8"),
               done: HexColor("#8FD9A8"), overtime: HexColor("#C9A6FF"), idle: HexColor("#808080"),
-              ringWidth: 2, glow: 0, tabBackground: "frosted", alert: .minimal),
+              ringWidth: 2, glow: 0, trackOpacity: 0.35, focusAlert: .minimal, breakAlert: .minimal, tabBackground: "frosted"),
         Theme(name: "Neon", focus: HexColor("#FF2BD6"), shortBreak: HexColor("#00E5FF"), longBreak: HexColor("#7A5CFF"),
               done: HexColor("#39FF14"), overtime: HexColor("#FFE600"), idle: HexColor("#8A8AA0"),
-              ringWidth: 5, glow: 16, tabBackground: "clear", alert: .maximal),
+              ringWidth: 5, glow: 16, focusAlert: .maximal, breakAlert: .flashing, edgeSize: 1.3, edgeStrength: 1,
+              tabBackground: "clear"),
         Theme(name: "Ocean", focus: HexColor("#2F6BFF"), shortBreak: HexColor("#7DD3FC"), longBreak: HexColor("#818CF8"),
               done: HexColor("#2EE0C0"), overtime: HexColor("#FF7A59"), idle: HexColor("#8FA3B8"),
-              ringWidth: 4, glow: 8, tabBackground: "glass", alert: .standard),
+              ringWidth: 4, glow: 8, focusAlert: .gentle, breakAlert: .standard, edgeStrength: 0.7, tabBackground: "glass"),
     ]
+}
+
+// MARK: Theme file format (also used for storage)
+//
+// {
+//   "format": "notchodoro-theme", "version": 1,
+//   "name": "Neon", "author": "you",
+//   "colors": { "focus": "#FF2BD6", "short_break": "#00E5FF", "long_break": "#7A5CFF",
+//               "finished": "#39FF14", "overtime": "#FFE600", "idle": "#8A8AA0" },
+//   "ring":   { "thickness": 5, "glow": 16, "track_opacity": 0.55 },
+//   "alerts": { "focus_end": "maximal", "break_end": "flashing" },
+//   "edge_glow": { "size": 1.3, "strength": 1.0 },
+//   "card":   { "background": "clear" }
+// }
+// Every field is optional; anything missing or invalid falls back to the Classic theme.
+
+extension CodingUserInfoKey {
+    /// Set to true to include the internal `id` (storage); omitted for shared files.
+    static let themeIncludesID = CodingUserInfoKey(rawValue: "themeIncludesID")!
+}
+
+extension Theme: Codable {
+    static let fileFormat = "notchodoro-theme"
+    static let fileExtension = "notchodoro-theme"
+
+    private enum K: String, CodingKey {
+        case format, version, id, name, author, colors, ring, alerts, card
+        case edgeGlow = "edge_glow"
+        // Flat keys used by internal storage before the file format existed.
+        case focus, shortBreak, longBreak, done, overtime, idle, ringWidth, glow, tabBackground, alert
+    }
+    private enum C: String, CodingKey { case focus, shortBreak = "short_break", longBreak = "long_break", finished, overtime, idle }
+    private enum R: String, CodingKey { case thickness, glow, trackOpacity = "track_opacity" }
+    private enum A: String, CodingKey { case focusEnd = "focus_end", breakEnd = "break_end" }
+    private enum E: String, CodingKey { case size, strength }
+    private enum Card: String, CodingKey { case background }
+
+    init(from decoder: Decoder) throws {
+        var t = Theme.builtIns[1] // Classic supplies anything missing
+        let k = try decoder.container(keyedBy: K.self)
+        func hex<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> HexColor? {
+            (try? c.decodeIfPresent(String.self, forKey: key)).flatMap(HexColor.parse)
+        }
+        func num<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> Double? {
+            try? c.decodeIfPresent(Double.self, forKey: key)
+        }
+        func alert<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> AlertStyle? {
+            (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { AlertStyle(rawValue: $0.lowercased()) }
+        }
+
+        t.id = (try? k.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        t.name = (try? k.decodeIfPresent(String.self, forKey: .name)) ?? "Untitled"
+        t.author = (try? k.decodeIfPresent(String.self, forKey: .author)) ?? ""
+
+        // Legacy flat storage
+        t.focus = hex(k, .focus) ?? t.focus
+        t.shortBreak = hex(k, .shortBreak) ?? t.shortBreak
+        t.longBreak = hex(k, .longBreak) ?? t.longBreak
+        t.done = hex(k, .done) ?? t.done
+        t.overtime = hex(k, .overtime) ?? t.overtime
+        t.idle = hex(k, .idle) ?? t.idle
+        t.ringWidth = num(k, .ringWidth) ?? t.ringWidth
+        t.glow = num(k, .glow) ?? t.glow
+        t.tabBackground = (try? k.decodeIfPresent(String.self, forKey: .tabBackground)) ?? t.tabBackground
+        if let old = (try? k.decodeIfPresent(String.self, forKey: .alert)) ?? nil {
+            let style = AlertStyle(rawValue: old) ?? .standard
+            t.focusAlert = style
+            t.breakAlert = style
+        }
+
+        // File format
+        if let c = try? k.nestedContainer(keyedBy: C.self, forKey: .colors) {
+            t.focus = hex(c, .focus) ?? t.focus
+            t.shortBreak = hex(c, .shortBreak) ?? t.shortBreak
+            t.longBreak = hex(c, .longBreak) ?? t.longBreak
+            t.done = hex(c, .finished) ?? t.done
+            t.overtime = hex(c, .overtime) ?? t.overtime
+            t.idle = hex(c, .idle) ?? t.idle
+        }
+        if let r = try? k.nestedContainer(keyedBy: R.self, forKey: .ring) {
+            t.ringWidth = num(r, .thickness) ?? t.ringWidth
+            t.glow = num(r, .glow) ?? t.glow
+            t.trackOpacity = num(r, .trackOpacity) ?? t.trackOpacity
+        }
+        if let a = try? k.nestedContainer(keyedBy: A.self, forKey: .alerts) {
+            t.focusAlert = alert(a, .focusEnd) ?? t.focusAlert
+            t.breakAlert = alert(a, .breakEnd) ?? t.breakAlert
+        }
+        if let e = try? k.nestedContainer(keyedBy: E.self, forKey: .edgeGlow) {
+            t.edgeSize = num(e, .size) ?? t.edgeSize
+            t.edgeStrength = num(e, .strength) ?? t.edgeStrength
+        }
+        if let c = try? k.nestedContainer(keyedBy: Card.self, forKey: .card) {
+            t.tabBackground = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? t.tabBackground
+        }
+        self = t.clamped()
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var k = encoder.container(keyedBy: K.self)
+        try k.encode(Self.fileFormat, forKey: .format)
+        try k.encode(1, forKey: .version)
+        if encoder.userInfo[.themeIncludesID] as? Bool == true { try k.encode(id, forKey: .id) }
+        try k.encode(name, forKey: .name)
+        if !author.isEmpty { try k.encode(author, forKey: .author) }
+        var c = k.nestedContainer(keyedBy: C.self, forKey: .colors)
+        try c.encode(focus.hex, forKey: .focus)
+        try c.encode(shortBreak.hex, forKey: .shortBreak)
+        try c.encode(longBreak.hex, forKey: .longBreak)
+        try c.encode(done.hex, forKey: .finished)
+        try c.encode(overtime.hex, forKey: .overtime)
+        try c.encode(idle.hex, forKey: .idle)
+        var r = k.nestedContainer(keyedBy: R.self, forKey: .ring)
+        try r.encode(ringWidth, forKey: .thickness)
+        try r.encode(glow, forKey: .glow)
+        try r.encode(trackOpacity, forKey: .trackOpacity)
+        var a = k.nestedContainer(keyedBy: A.self, forKey: .alerts)
+        try a.encode(focusAlert.rawValue, forKey: .focusEnd)
+        try a.encode(breakAlert.rawValue, forKey: .breakEnd)
+        var e = k.nestedContainer(keyedBy: E.self, forKey: .edgeGlow)
+        try e.encode(edgeSize, forKey: .size)
+        try e.encode(edgeStrength, forKey: .strength)
+        var card = k.nestedContainer(keyedBy: Card.self, forKey: .card)
+        try card.encode(tabBackground, forKey: .background)
+    }
+
+    /// Pretty JSON for a shareable `.notchodoro-theme` file (no internal id).
+    func fileData() throws -> Data {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try e.encode(self)
+    }
 }
 
 // MARK: - Store
@@ -226,6 +395,7 @@ final class Profiles: ObservableObject {
     private func save() {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]
+        e.userInfo[.themeIncludesID] = true
         if let data = try? e.encode(timers) { d.set(data, forKey: Key.timers) }
         if let data = try? e.encode(themes) { d.set(data, forKey: Key.themes) }
         d.set(activeTimerID.uuidString, forKey: Key.activeTimer)
@@ -282,12 +452,40 @@ final class Profiles: ObservableObject {
     }
 
     func updateTheme(_ t: Theme) {
-        guard let i = themes.firstIndex(where: { $0.id == t.id }), themes[i] != t else { return }
-        var t = t
-        t.ringWidth = min(max(t.ringWidth, 1), 12)
-        t.glow = min(max(t.glow, 0), 24)
-        themes[i] = t
+        guard let i = themes.firstIndex(where: { $0.id == t.id }) else { return }
+        var c = t.clamped()
+        if t.name.trimmingCharacters(in: .whitespaces).isEmpty { c.name = t.name } // allow clearing while typing
+        guard themes[i] != c else { return }
+        themes[i] = c
         save()
+    }
+
+    enum ImportError: LocalizedError {
+        case tooBig, notATheme
+        var errorDescription: String? {
+            switch self {
+            case .tooBig: return "That file is too big to be a theme."
+            case .notATheme: return "That file isn't a Notchodoro theme."
+            }
+        }
+    }
+
+    /// Adds a theme from a `.notchodoro-theme` (or .json) file and selects it.
+    @discardableResult
+    func importTheme(from url: URL) throws -> Theme {
+        let data = try Data(contentsOf: url)
+        guard data.count < 200_000 else { throw ImportError.tooBig }
+        // Must at least look like a theme: our format marker, or a colours block.
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              obj["format"] as? String == Theme.fileFormat || obj["colors"] is [String: Any]
+        else { throw ImportError.notATheme }
+        var t = try JSONDecoder().decode(Theme.self, from: data)
+        t.id = UUID()
+        t.name = uniqueName(t.name, in: themes.map(\.name))
+        themes.append(t)
+        activeThemeID = t.id
+        save()
+        return t
     }
 
     func duplicateTheme() {

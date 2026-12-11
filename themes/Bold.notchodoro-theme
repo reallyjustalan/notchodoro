@@ -1,0 +1,29 @@
+{
+  "alerts" : {
+    "break_end" : "maximal",
+    "focus_end" : "maximal"
+  },
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#2EE66B",
+    "focus" : "#FF4A3D",
+    "idle" : "#A0A0A0",
+    "long_break" : "#5C5CFF",
+    "overtime" : "#B65CFF",
+    "short_break" : "#38C3FF"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Bold",
+  "ring" : {
+    "glow" : 12,
+    "thickness" : 6,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

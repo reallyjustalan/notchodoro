@@ -1,0 +1,29 @@
+{
+  "alerts" : {
+    "break_end" : "flashing",
+    "focus_end" : "maximal"
+  },
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#39FF14",
+    "focus" : "#FF2BD6",
+    "idle" : "#8A8AA0",
+    "long_break" : "#7A5CFF",
+    "overtime" : "#FFE600",
+    "short_break" : "#00E5FF"
+  },
+  "edge_glow" : {
+    "size" : 1.3,
+    "strength" : 1
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Neon",
+  "ring" : {
+    "glow" : 16,
+    "thickness" : 5,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

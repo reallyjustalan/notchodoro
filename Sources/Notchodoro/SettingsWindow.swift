@@ -1,6 +1,15 @@
 import AppKit
 import ServiceManagement
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// What a Settings edit should preview live.
+enum ThemeChange {
+    case none            // e.g. renaming
+    case ring            // colours, thickness, glow → sweep the real ring
+    case edge            // edge-glow size/brightness → show the edge glow while dragging
+    case alert(Phase)    // alert style → play it once
+}
 
 /// The Settings window: Timers · Themes · General · Log, as native toolbar tabs.
 @MainActor
@@ -10,12 +19,12 @@ final class SettingsWindowController {
     private var window: NSWindow?
     private let tabs = NSTabViewController()
     private let log: SessionLog
-    private let previewAlert: (Theme) -> Void
-    private static let size = NSSize(width: 680, height: 500)
+    private let preview: (ThemeChange) -> Void
+    private static let size = NSSize(width: 700, height: 540)
 
-    init(log: SessionLog, previewAlert: @escaping (Theme) -> Void) {
+    init(log: SessionLog, preview: @escaping (ThemeChange) -> Void) {
         self.log = log
-        self.previewAlert = previewAlert
+        self.preview = preview
     }
 
     func show(_ pane: Pane? = nil) {
@@ -29,8 +38,8 @@ final class SettingsWindowController {
         installEditMenu()
         tabs.tabStyle = .toolbar
         add(TimersPane(), "Timers", "timer")
-        add(ThemesPane(preview: previewAlert), "Themes", "paintpalette")
-        add(GeneralPane(model: GeneralModel()), "General", "gearshape")
+        add(ThemesPane(preview: preview), "Themes", "paintpalette")
+        add(GeneralPane(model: GeneralModel(), preview: preview), "General", "gearshape")
         add(LogPane(log: log), "Log", "list.bullet.rectangle")
 
         let w = NSWindow(contentViewController: tabs)
@@ -78,34 +87,15 @@ final class SettingsWindowController {
 
 // MARK: - Shared pieces
 
-/// One-line explanation at the top of each pane.
-private struct PaneHeader: View {
-    let symbol: String
-    let title: String
-    let text: String
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(.secondary).frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-    }
-}
-
-/// Sidebar list with + / − below it. Selecting a row makes it the one in use.
-private struct ProfileList<Item: Identifiable, Row: View>: View where Item.ID == UUID {
+/// Sidebar list with + / − (and optional extras) below it. Selecting a row makes it the one in use.
+private struct ProfileList<Item: Identifiable, Row: View, Extra: View>: View where Item.ID == UUID {
     let items: [Item]
     let selection: UUID
     let select: (UUID) -> Void
     let add: () -> Void
-    let addHelp: String
     let delete: () -> Void
     @ViewBuilder let row: (Item) -> Row
+    @ViewBuilder let extra: () -> Extra
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,11 +106,12 @@ private struct ProfileList<Item: Identifiable, Row: View>: View where Item.ID ==
             Divider()
             HStack(spacing: 2) {
                 Button(action: add) { Image(systemName: "plus").frame(width: 22, height: 20) }
-                    .help(addHelp)
+                    .help("Duplicate")
                 Button(action: delete) { Image(systemName: "minus").frame(width: 22, height: 20) }
-                    .help("Delete the selected one")
+                    .help("Delete")
                     .disabled(items.count <= 1)
                 Spacer()
+                extra()
             }
             .buttonStyle(.borderless)
             .padding(6)
@@ -149,6 +140,23 @@ private struct NumberRow: View {
     }
 }
 
+private struct SliderRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let label: (Double) -> String
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                Slider(value: $value, in: range, step: step).frame(width: 180)
+                Text(label(value)).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+            }
+        }
+    }
+}
+
 private extension Color {
     init(_ hex: HexColor) { self.init(nsColor: hex.nsColor) }
 }
@@ -159,22 +167,16 @@ private struct TimersPane: View {
     @ObservedObject private var store = Profiles.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            PaneHeader(symbol: "timer", title: "Timer presets — how long sessions last",
-                       text: "The selected preset is the one in use. Presets only change durations; colours and alerts live in Themes.")
-            Divider()
-            HStack(spacing: 0) {
-                ProfileList(items: store.timers, selection: store.activeTimerID, select: store.selectTimer,
-                            add: store.duplicateTimer, addHelp: "New preset (copy of the selected one)",
-                            delete: store.deleteTimer) { p in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name)
-                        Text(p.summary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    }
+        HStack(spacing: 0) {
+            ProfileList(items: store.timers, selection: store.activeTimerID, select: store.selectTimer,
+                        add: store.duplicateTimer, delete: store.deleteTimer) { p in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.name)
+                    Text(p.summary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
-                Divider()
-                editor
-            }
+            } extra: { EmptyView() }
+            Divider()
+            editor
         }
     }
 
@@ -194,9 +196,6 @@ private struct TimersPane: View {
                 NumberRow(title: "Short break", value: bind(\.shortBreak), range: l.shortBreak, unit: "min")
                 NumberRow(title: "Long break", value: bind(\.longBreak), range: l.longBreak, unit: "min")
                 NumberRow(title: "Long break after", value: bind(\.longBreakEvery), range: l.every, unit: "focus sessions")
-            } footer: {
-                Text("Changes apply from the next session; a running timer keeps its length.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -207,85 +206,113 @@ private struct TimersPane: View {
 
 private struct ThemesPane: View {
     @ObservedObject private var store = Profiles.shared
-    let preview: (Theme) -> Void
+    let preview: (ThemeChange) -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            PaneHeader(symbol: "paintpalette", title: "Themes — how it looks and how loudly it alerts",
-                       text: "The selected theme is the one in use. Themes never change timings; durations live in Timers.")
-            Divider()
-            HStack(spacing: 0) {
-                ProfileList(items: store.themes, selection: store.activeThemeID, select: store.selectTheme,
-                            add: store.duplicateTheme, addHelp: "New theme (copy of the selected one)",
-                            delete: store.deleteTheme) { t in
-                    HStack(spacing: 8) {
-                        Swatches(theme: t)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(t.name)
-                            Text("\(t.alert.title) alert").font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 0) {
+            ProfileList(items: store.themes, selection: store.activeThemeID,
+                        select: { store.selectTheme($0); preview(.ring) },
+                        add: store.duplicateTheme, delete: store.deleteTheme) { t in
+                HStack(spacing: 8) {
+                    Swatches(theme: t)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.name)
+                        if !t.author.isEmpty {
+                            Text(t.author).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
-                Divider()
-                editor
+            } extra: {
+                Menu {
+                    Button("Import Theme…") { ThemeFiles.chooseAndImport(); preview(.ring) }
+                    Button("Export “\(store.theme.name)”…") { ThemeFiles.export(store.theme) }
+                    Divider()
+                    Button("Browse Community Themes") { NSWorkspace.shared.open(ThemeFiles.communityURL) }
+                } label: {
+                    Image(systemName: "square.and.arrow.up.on.square")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Import / export themes")
             }
+            .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
+                for p in providers {
+                    _ = p.loadObject(ofClass: URL.self) { url, _ in
+                        guard let url else { return }
+                        DispatchQueue.main.async {
+                            MainActor.assumeIsolated {
+                                if ThemeFiles.importThemes([url]) != nil { preview(.ring) }
+                            }
+                        }
+                    }
+                }
+                return true
+            }
+            Divider()
+            editor
         }
     }
 
-    private func bind<T>(_ kp: WritableKeyPath<Theme, T>) -> Binding<T> {
+    private func bind<T>(_ kp: WritableKeyPath<Theme, T>, _ change: ThemeChange = .ring) -> Binding<T> {
         Binding(get: { store.theme[keyPath: kp] },
-                set: { var t = store.theme; t[keyPath: kp] = $0; store.updateTheme(t) })
+                set: { var t = store.theme; t[keyPath: kp] = $0; store.updateTheme(t); preview(change) })
     }
 
     private func color(_ kp: WritableKeyPath<Theme, HexColor>) -> Binding<Color> {
         Binding(get: { Color(store.theme[keyPath: kp]) },
-                set: { var t = store.theme; t[keyPath: kp] = HexColor(NSColor($0)); store.updateTheme(t) })
+                set: { var t = store.theme; t[keyPath: kp] = HexColor(NSColor($0)); store.updateTheme(t); preview(.ring) })
+    }
+
+    private func alertRow(_ title: String, _ kp: WritableKeyPath<Theme, AlertStyle>, _ phase: Phase) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 8) {
+                Picker(title, selection: bind(kp, .alert(phase))) {
+                    ForEach(AlertStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 130)
+                Button { preview(.alert(phase)) } label: { Image(systemName: "play.fill") }
+                    .buttonStyle(.borderless)
+                    .help("Preview")
+            }
+        }
     }
 
     private var editor: some View {
         let t = store.theme
         return Form {
             Section {
-                TextField("Name", text: bind(\.name))
+                TextField("Name", text: bind(\.name, .none))
             }
-            Section("When time's up") {
-                Picker("Alert", selection: bind(\.alert)) {
-                    ForEach(AlertStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                LabeledContent {
-                    Button("Preview") { preview(t) }.disabled(t.alert == .minimal)
-                } label: {
-                    Text(t.alert.summary).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            Section("Alerts") {
+                alertRow("Focus ends", \.focusAlert, .work)
+                alertRow("Break ends", \.breakAlert, .shortBreak)
             }
             Section("Colours") {
                 RingPreview(theme: t)
                 ColorPicker("Focus", selection: color(\.focus), supportsOpacity: false)
-                ColorPicker("Short break", selection: color(\.shortBreak), supportsOpacity: false)
-                ColorPicker("Long break", selection: color(\.longBreak), supportsOpacity: false)
-                ColorPicker("Finished (ring fills towards this)", selection: color(\.done), supportsOpacity: false)
-                ColorPicker("Focus overtime", selection: color(\.overtime), supportsOpacity: false)
-                ColorPicker("Idle", selection: color(\.idle), supportsOpacity: false)
+                ColorPicker("Break", selection: color(\.shortBreak), supportsOpacity: false)
+                ColorPicker("Finished", selection: color(\.done), supportsOpacity: false)
+                ColorPicker("Overtime", selection: color(\.overtime), supportsOpacity: false)
             }
             Section("Ring") {
-                LabeledContent("Thickness") {
-                    HStack {
-                        Slider(value: bind(\.ringWidth), in: 1...12, step: 1).frame(width: 180)
-                        Text("\(Int(t.ringWidth)) pt").monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                SliderRow(title: "Thickness", value: bind(\.ringWidth), range: 1...12, step: 1) { "\(Int($0)) pt" }
+                SliderRow(title: "Glow", value: bind(\.glow), range: 0...24, step: 1) { $0 == 0 ? "Off" : "\(Int($0)) pt" }
+            }
+            Section {
+                DisclosureGroup("More options") {
+                    ColorPicker("Long break", selection: color(\.longBreak), supportsOpacity: false)
+                    ColorPicker("Idle", selection: color(\.idle), supportsOpacity: false)
+                    SliderRow(title: "Unfilled ring", value: bind(\.trackOpacity), range: 0...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
+                    SliderRow(title: "Edge glow size", value: bind(\.edgeSize, .edge), range: 0.5...2, step: 0.1) { String(format: "%.1f×", $0) }
+                    SliderRow(title: "Edge glow brightness", value: bind(\.edgeStrength, .edge), range: 0.2...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
+                    Picker("Card background", selection: bind(\.tabBackground, .none)) {
+                        Text("Clear glass").tag("clear")
+                        Text("Glass").tag("glass")
+                        Text("Frosted").tag("frosted")
                     }
-                }
-                LabeledContent("Glow") {
-                    HStack {
-                        Slider(value: bind(\.glow), in: 0...24, step: 1).frame(width: 180)
-                        Text(t.glow == 0 ? "Off" : "\(Int(t.glow)) pt").monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
-                    }
-                }
-                Picker("Hover card background", selection: bind(\.tabBackground)) {
-                    Text("Clear glass").tag("clear")
-                    Text("Glass").tag("glass")
-                    Text("Frosted").tag("frosted")
+                    TextField("Author", text: bind(\.author, .none))
                 }
             }
         }
@@ -311,23 +338,27 @@ private struct RingPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             row("Focus", .work)
-            row("Short break", .shortBreak)
+            row("Break", .shortBreak)
             row("Long break", .longBreak)
         }
         .padding(.vertical, 2)
     }
 
     private func row(_ title: String, _ phase: Phase) -> some View {
-        HStack(spacing: 8) {
-            Text(title).font(.caption).foregroundStyle(.secondary).frame(width: 70, alignment: .leading)
-            Capsule()
-                .fill(LinearGradient(colors: (0...10).map { Color(nsColor: theme.progressColor(phase, Double($0) / 10)) },
-                                     startPoint: .leading, endPoint: .trailing))
-                .frame(height: CGFloat(max(4, min(theme.ringWidth, 10))))
-                .shadow(color: Color(nsColor: theme.color(phase)).opacity(theme.glow > 0 ? 0.6 : 0),
-                        radius: CGFloat(theme.glow / 3))
+        let h = CGFloat(max(3, min(theme.ringWidth, 10)))
+        return HStack(spacing: 8) {
+            Text(title).font(.caption).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+            ZStack {
+                Capsule().fill(Color(nsColor: theme.color(phase)).opacity(theme.trackOpacity * 0.6))
+                Capsule()
+                    .fill(LinearGradient(colors: (0...10).map { Color(nsColor: theme.progressColor(phase, Double($0) / 10)) },
+                                         startPoint: .leading, endPoint: .trailing))
+                    .shadow(color: Color(nsColor: theme.color(phase)).opacity(theme.glow > 0 ? 0.6 : 0),
+                            radius: CGFloat(theme.glow / 3))
+            }
+            .frame(height: h)
             Capsule().fill(Color(nsColor: theme.overtimeColor(phase)))
-                .frame(width: 26, height: CGFloat(max(4, min(theme.ringWidth, 10))))
+                .frame(width: 26, height: h)
                 .help("Overtime")
         }
     }
@@ -353,7 +384,7 @@ private final class GeneralModel: ObservableObject {
             }
             loginError = nil
         } catch {
-            loginError = "\(error.localizedDescription) Tip: move Notchodoro.app into /Applications first."
+            loginError = "\(error.localizedDescription) Move Notchodoro.app into /Applications first."
         }
         launchAtLogin = svc.status == .enabled
     }
@@ -361,43 +392,52 @@ private final class GeneralModel: ObservableObject {
 
 private struct GeneralPane: View {
     @ObservedObject var model: GeneralModel
+    let preview: (ThemeChange) -> Void
     @AppStorage("sound") private var sound: SoundLevel = .soft
+    @AppStorage("ringShape") private var shape: RingShape = .notch
     @AppStorage("notchTabOnHover") private var tabOnHover = true
     @AppStorage("showRingWhenIdle") private var ringWhenIdle = true
     @AppStorage("showMenuBarTimer") private var menuBarTimer = false
 
     var body: some View {
         Form {
-            Section("Sound") {
-                Picker("When a timer ends", selection: $sound) {
-                    ForEach(SoundLevel.allCases, id: \.self) { Text($0.title).tag($0) }
+            Section {
+                LabeledContent("Sound") {
+                    HStack {
+                        Picker("Sound", selection: $sound) {
+                            ForEach(SoundLevel.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        Button { Sound.play(for: .work, level: sound == .off ? .soft : sound) } label: { Image(systemName: "play.fill") }
+                            .buttonStyle(.borderless)
+                            .help("Test")
+                    }
                 }
-                LabeledContent("") {
-                    Button("Test Sound") { Sound.play(for: .work, level: sound == .off ? .soft : sound) }
-                }
-            }
-            Section("Notch") {
-                Toggle("Open the card when hovering the notch", isOn: $tabOnHover)
-                Toggle("Show the ring when idle", isOn: $ringWhenIdle)
-                Toggle("Show the countdown in the menu bar", isOn: $menuBarTimer)
             }
             Section {
-                Toggle("Launch at Login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
+                Picker("Ring", selection: Binding(get: { shape }, set: { shape = $0; preview(.ring) })) {
+                    ForEach(RingShape.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                if shape == .notch && !NotchGeometry.anyRealNotch {
+                    Text("No notch on this display, so one is drawn.").font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("Show ring when idle", isOn: $ringWhenIdle)
+                Toggle("Open card on hover", isOn: $tabOnHover)
+                Toggle("Countdown in menu bar", isOn: $menuBarTimer)
+            }
+            Section {
+                Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
                 if let loginError = model.loginError {
                     Text(loginError).font(.caption).foregroundStyle(.red)
                 }
-            }
-            Section {
                 LabeledContent("Built-in timers & themes") {
-                    Button(model.restored ? "Restored" : "Restore Missing") {
+                    Button(model.restored ? "Restored" : "Restore") {
                         Profiles.shared.restoreBuiltIns()
                         model.restored = true
                     }
                     .disabled(model.restored)
                 }
-            } footer: {
-                Text("Adds back any built-in presets or themes you deleted. Your own are kept.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -434,11 +474,8 @@ private struct LogPane: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([log.url]) }
                     Button("Open Log") { NSWorkspace.shared.open(log.url) }
                 }
-            } footer: {
-                Text("One row per session, saved when it ends. Testing mode isn't logged.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Columns (format v2)") {
+            Section("Columns") {
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                     ForEach(columns, id: \.0) { name, desc in
                         GridRow {

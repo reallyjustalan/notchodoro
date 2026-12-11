@@ -1,0 +1,29 @@
+{
+  "alerts" : {
+    "break_end" : "standard",
+    "focus_end" : "gentle"
+  },
+  "card" : {
+    "background" : "glass"
+  },
+  "colors" : {
+    "finished" : "#2EE0C0",
+    "focus" : "#2F6BFF",
+    "idle" : "#8FA3B8",
+    "long_break" : "#818CF8",
+    "overtime" : "#FF7A59",
+    "short_break" : "#7DD3FC"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.7
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Ocean",
+  "ring" : {
+    "glow" : 8,
+    "thickness" : 4,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

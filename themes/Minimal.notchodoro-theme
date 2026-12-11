@@ -1,0 +1,29 @@
+{
+  "alerts" : {
+    "break_end" : "minimal",
+    "focus_end" : "minimal"
+  },
+  "card" : {
+    "background" : "frosted"
+  },
+  "colors" : {
+    "finished" : "#8FD9A8",
+    "focus" : "#E6E6E6",
+    "idle" : "#808080",
+    "long_break" : "#B0B0D8",
+    "overtime" : "#C9A6FF",
+    "short_break" : "#A8C8E0"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Minimal",
+  "ring" : {
+    "glow" : 0,
+    "thickness" : 2,
+    "track_opacity" : 0.35
+  },
+  "version" : 1
+}

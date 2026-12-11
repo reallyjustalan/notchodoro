@@ -164,7 +164,7 @@ final class StatusController: NSObject, NSMenuDelegate {
             let i = ActionItem(t.name) { store.selectTheme(t.id) }
             i.image = Self.swatch(t)
             i.state = t.id == store.activeThemeID ? .on : .off
-            i.toolTip = "\(t.alert.title) alert — \(t.alert.summary)"
+            i.toolTip = "Focus ends: \(t.focusAlert.title) · Break ends: \(t.breakAlert.title)"
             sub.addItem(i)
         }
         sub.addItem(.separator())

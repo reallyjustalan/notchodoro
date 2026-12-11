@@ -21,12 +21,27 @@ Don't touch the user's real log at `~/Library/Application Support/Notchodoro/log
 that writes to the log, point the app at a scratch folder: `NOTCHODORO_LOG_DIR=$(mktemp -d) build/Notchodoro.app/Contents/MacOS/Notchodoro`.
 Other dev hooks (`--settings <tab>`, `--start work`, `--snapshot-tab`) are listed in README → Dev hooks.
 
+For anything that writes settings (importing themes, switching themes, etc.), test a copy of the app with its
+own bundle ID so the user's real preferences aren't touched, and delete it afterwards:
+```sh
+cp -R build/Notchodoro.app /tmp/NTest.app
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.alan.notchodoro.test" /tmp/NTest.app/Contents/Info.plist
+codesign --force --sign - /tmp/NTest.app
+# ... test ...
+defaults delete com.alan.notchodoro.test; rm -rf /tmp/NTest.app ~/Library/Preferences/com.alan.notchodoro.test.plist
+```
+Note: `defaults write` from outside isn't picked up live; restart the app to apply it.
+
 Gotchas:
 - Build only needs the Command Line Tools, which ship **without SwiftUI macro plugins**, so `@State`
   (and `@Observable`, `#Preview`) won't compile. Use `ObservableObject` + `@Published` with `@ObservedObject`,
   or `@AppStorage`.
 - Timer presets and themes are separate on purpose (`Profiles.swift`). Timing must never come from a theme
   and looks must never come from a timer preset. Keep the UI wording clear about which is which.
+- The theme file format (`themes/README.md`, `Theme` Codable in `Profiles.swift`) is a public contract too:
+  only add optional fields; keep decoding lenient (missing/invalid → Classic's value). If built-in themes
+  change, run `--export-themes themes` so the files in `themes/` match.
+- Keep Settings text minimal: labels, no explanatory paragraphs. Live preview does the explaining.
 - The log format is a public contract (README → Log format). Don't change columns without bumping `schema`
   and adding a migration in `SessionLog.swift`.
 

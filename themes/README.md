@@ -1,0 +1,47 @@
+# Themes
+
+A theme is a small JSON file ending in `.notchodoro-theme`. To use one, double-click it,
+drag it onto **Settings → Themes**, or use the share button there (Import Theme…).
+
+## Make your own
+
+The easiest way: in **Settings → Themes**, duplicate a theme (+), tweak it, then use the share button
+(Export…). Or write one by hand:
+
+```json
+{
+  "format": "notchodoro-theme",
+  "version": 1,
+  "name": "Sunset",
+  "author": "your-github-name",
+  "colors": {
+    "focus": "#FF8800",
+    "short_break": "#38C3FF",
+    "long_break": "#5647FF",
+    "finished": "#FFD60A",
+    "overtime": "#FF3399",
+    "idle": "#9E9E9E"
+  },
+  "ring": { "thickness": 5, "glow": 10, "track_opacity": 0.55 },
+  "alerts": { "focus_end": "maximal", "break_end": "gentle" },
+  "edge_glow": { "size": 1.0, "strength": 0.9 },
+  "card": { "background": "clear" }
+}
+```
+
+Everything except `format` is optional. Anything missing or invalid falls back to Classic.
+
+| field | values |
+|---|---|
+| `colors.*` | `#RRGGBB` (or `#RGB`). The ring fades from the phase colour to `finished` as it fills. `overtime` is used once focus runs past time. |
+| `ring.thickness` | 1–12 (points) |
+| `ring.glow` | 0–24 (points) |
+| `ring.track_opacity` | 0–1, the unfilled part of the ring |
+| `alerts.focus_end`, `alerts.break_end` | `minimal`, `gentle`, `standard`, `maximal`, `flashing` |
+| `edge_glow.size` | 0.5–2 |
+| `edge_glow.strength` | 0.2–1 |
+| `card.background` | `clear`, `glass`, `frosted` |
+
+## Share it
+
+Open a pull request adding your `.notchodoro-theme` file to this folder.

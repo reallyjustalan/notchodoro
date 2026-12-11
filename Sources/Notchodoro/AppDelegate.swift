@@ -18,8 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = Profiles.shared // load / migrate profiles before anything reads settings
         overlay = NotchOverlay()
         glow = ScreenGlow()
-        settingsWindow = SettingsWindowController(log: log) { [weak self] theme in
-            self?.glow.preview(theme.overtimeColor(.work), style: theme.alert)
+        settingsWindow = SettingsWindowController(log: log) { [weak self] change in
+            self?.previewTheme(change)
         }
         status = StatusController(engine: engine, log: log) { [weak self] pane in
             self?.settingsWindow.show(pane)
@@ -41,10 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         engine.onTick = { [weak self] in self?.refresh() }
         engine.onPlannedTimeReached = { [weak self] phase in
-            Sound.play(for: phase, level: Settings.shared.sound)
             let theme = Settings.shared.theme
-            if theme.alert == .standard { self?.glow.flash(theme.overtimeColor(phase)) }
-            // .maximal is handled in refresh() (steady glow for the whole overtime).
+            let style = theme.alert(for: phase)
+            var level = Settings.shared.sound
+            if style == .gentle && level == .loud { level = .soft } // gentle never blares
+            Sound.play(for: phase, level: level)
+            if style == .standard { self?.glow.flash(GlowLook(theme: theme, phase: phase)) }
+            // gentle / maximal / flashing last the whole overtime: handled in refresh().
         }
 
         // Hidden helper for testing: `open Notchodoro.app --args --start work|short|long`
@@ -64,6 +67,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         refresh()
+
+        // Dev: `--export-themes <dir>` writes the built-in themes as .notchodoro-theme files and quits.
+        if let i = args.firstIndex(of: "--export-themes"), i + 1 < args.count {
+            let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            for t in Theme.builtIns {
+                try? t.fileData().write(to: dir.appendingPathComponent("\(t.name).\(Theme.fileExtension)"))
+            }
+            NSApp.terminate(nil)
+        }
 
         // Dev: `--snapshot-tab <dir>` renders the tab in a few states (light + dark) and quits.
         if let i = args.firstIndex(of: "--snapshot-tab"), i + 1 < args.count {
@@ -88,6 +101,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         engine.shutdown()
+    }
+
+    /// Double-clicked / dropped `.notchodoro-theme` files.
+    func application(_ sender: NSApplication, open urls: [URL]) {
+        guard ThemeFiles.importThemes(urls) != nil else { return }
+        settingsWindow.show(.themes)
+        overlay.preview()
+    }
+
+    /// Live preview while a theme is edited in Settings.
+    private func previewTheme(_ change: ThemeChange) {
+        let theme = Settings.shared.theme
+        switch change {
+        case .none:
+            break
+        case .ring:
+            overlay.preview()
+        case .edge:
+            glow.live(GlowLook(theme: theme, phase: .work))
+        case .alert(let phase):
+            let style = theme.alert(for: phase)
+            if style == .minimal || style == .gentle { overlay.preview() }
+            glow.preview(GlowLook(theme: theme, phase: phase), style: style)
+        }
     }
 
     private func settingsChanged() {
@@ -116,11 +153,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lastSession = session
             glow.off()
         }
-        // Maximal alert: the screen edges stay softly lit for the whole overtime.
-        if engine.isOvertime && Settings.shared.theme.alert == .maximal {
-            glow.hold(engine.phase.overtimeColor)
-        } else if glow.isHolding {
-            glow.off() // theme switched away from maximal mid-overtime
+        // Alerts that last the whole overtime.
+        let theme = Settings.shared.theme
+        let style: AlertStyle? = engine.isOvertime ? theme.alert(for: engine.phase) : nil
+        let look = GlowLook(theme: theme, phase: engine.phase)
+        switch style {
+        case .maximal?: glow.hold(look)
+        case .flashing?: glow.pulse(look)
+        case .gentle?: glow.gentle(look)
+        default: if glow.isPersistent { glow.off() } // e.g. theme switched mid-overtime
         }
     }
 }

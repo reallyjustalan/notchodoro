@@ -12,6 +12,13 @@ enum SoundLevel: String, CaseIterable {
     }
 }
 
+/// Where the progress line is drawn.
+enum RingShape: String, CaseIterable {
+    case notch    // around the notch (a notch is drawn on displays without one)
+    case topEdge  // a straight line along the top of the screen
+    var title: String { self == .notch ? "Around the notch" : "Along the top edge" }
+}
+
 /// Thin wrapper over UserDefaults. Everything persists between launches.
 @MainActor
 final class Settings {
@@ -24,6 +31,7 @@ final class Settings {
             "showRingWhenIdle": true,
             "showMenuBarTimer": false,
             "notchTabOnHover": true,
+            "ringShape": RingShape.notch.rawValue,
             // Fine-tuning (set via `defaults write`, see README)
             "ringGap": 0.0,       // shift the line outward (pt)
             "ringOverfill": 8.0,  // how far the stroke extends hidden under the notch (pt)
@@ -59,6 +67,12 @@ final class Settings {
         get { d.bool(forKey: "notchTabOnHover") }
         set { d.set(newValue, forKey: "notchTabOnHover") }
     }
+    var ringShape: RingShape {
+        get { RingShape(rawValue: d.string(forKey: "ringShape") ?? "") ?? .notch }
+        set { d.set(newValue.rawValue, forKey: "ringShape") }
+    }
+    /// Dev: behave as if no display has a notch (`defaults write com.alan.notchodoro simulateNoNotch -bool true`).
+    var simulateNoNotch: Bool { d.bool(forKey: "simulateNoNotch") }
     var ringGap: Double { d.double(forKey: "ringGap") }
     var ringOverfill: Double { max(0, d.double(forKey: "ringOverfill")) }
     var notchCornerRadius: Double { d.double(forKey: "notchCornerRadius") }

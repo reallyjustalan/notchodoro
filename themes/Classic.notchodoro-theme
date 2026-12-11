@@ -1,0 +1,29 @@
+{
+  "alerts" : {
+    "break_end" : "standard",
+    "focus_end" : "standard"
+  },
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#33FF54",
+    "focus" : "#FF5440",
+    "idle" : "#9E9E9E",
+    "long_break" : "#5647FF",
+    "overtime" : "#DB4DFF",
+    "short_break" : "#38C3FF"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Classic",
+  "ring" : {
+    "glow" : 8,
+    "thickness" : 4,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

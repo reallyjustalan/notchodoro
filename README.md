@@ -4,17 +4,23 @@ A tiny macOS menu bar pomodoro timer that draws a progress line around the MacBo
 
 - **Ring**: sweeps around the notch as time passes, shifting from the phase colour (focus / short break / long break) to the theme's "finished" colour. Past time, a focus ring turns the theme's overtime colour (steady, no flashing).
 - **Nothing auto-advances**: when a timer ends it keeps counting overtime (`+01:23`) until you click the next step. Ending early needs a confirm.
-- **Settings** (Menu → Settings…, ⌘,) has four tabs:
-  - **Timers**: *timer presets* set how long sessions last (Classic 25·5·15, Deep Work 50·10·30, Sprint 15·3·10, or your own).
-  - **Themes**: set how it looks and how loudly it tells you time's up: colours, ring thickness and glow, and the alert style:
-    - **Minimal**: only the ring changes colour.
-    - **Standard**: the screen edges glow for a few seconds.
-    - **Maximal**: the edges of every screen stay softly lit until you start the next step.
-    Built-ins: Bold (default), Classic, Minimal, Neon, Ocean.
-  - **General**: sound, notch card, menu bar countdown, launch at login.
-  - **Log**: where the log is, and what its columns mean.
+- **Settings** (Menu → Settings…, ⌘,):
+  - **Timers**: focus and break lengths. Built-ins: Classic 25·5·15, Deep Work 50·10·30, Sprint 15·3·10.
+  - **Themes**: colours, ring and alerts. Built-ins: Bold (default), Classic, Minimal, Neon, Ocean.
+    Changes preview live on the real ring / screen edges. Less common options sit under *More options*.
+  - **General**: sound, ring shape (around the notch / along the top edge), notch card, login.
+  - **Log**: file location and columns.
 
-  Timer presets and themes are independent: switching one never changes the other. Both can also be switched from the menu (**Timer ▸**, **Theme ▸**).
+  Timers and themes are independent; switch either from the menu (**Timer ▸**, **Theme ▸**).
+- **Alerts** (per theme, set separately for when focus ends and when a break ends):
+  - **Minimal**: the ring changes colour.
+  - **Gentle**: the ring eases into the new colour over a minute, the screen edges fade in faintly, sound is never Loud.
+  - **Standard**: the screen edges glow for a few seconds.
+  - **Maximal**: the screen edges stay softly lit until you act.
+  - **Flashing**: the screen edges pulse until you act (steady if Reduce Motion is on).
+- **Community themes**: `.notchodoro-theme` files; double-click or drag one onto Settings → Themes to add it.
+  Format and sharing: [themes/README.md](themes/README.md).
+- **No notch?** The ring draws its own notch at the top centre, or pick *Along the top edge* in Settings → General.
 - **Log**: `~/Library/Application Support/Notchodoro/log.csv`, one row per session (see [Log format](#log-format)).
 
 ## Install
@@ -81,6 +87,7 @@ defaults write com.alan.notchodoro notchCornerRadius -float 8 # bottom corner ro
 ```
 
 Then quit & reopen. Thickness and glow are per theme (Settings → Themes).
+To try the no-notch look on a notched Mac: `defaults write com.alan.notchodoro simulateNoNotch -bool true`.
 
 Testing mode (1 "minute" = 1 second):
 `defaults write com.alan.notchodoro secondsPerMinute -float 1` (undo with `defaults delete com.alan.notchodoro secondsPerMinute`).
@@ -96,7 +103,8 @@ Sources/Notchodoro/
   Actions.swift           next-step actions shared by the menu and the notch card
   NotchOverlay.swift      click-through window + notch-shaped progress line
   NotchTab.swift          the hover card under the notch
-  ScreenGlow.swift        screen-edge glow for Standard / Maximal alerts
+  ScreenGlow.swift        screen-edge glow for Gentle / Standard / Maximal / Flashing alerts
+  ThemeFiles.swift        importing / exporting .notchodoro-theme files
   StatusController.swift  menu bar title + dropdown (Timer ▸, Theme ▸, Settings…)
   SettingsWindow.swift    Settings window (SwiftUI): Timers, Themes, General, Log
   Profiles.swift          timer presets + themes (built-ins, storage, migration)
@@ -112,6 +120,7 @@ APP=build/Notchodoro.app/Contents/MacOS/Notchodoro
 $APP --snapshot-tab /tmp/snap        # render the hover card (idle/focus/break × light/dark) to PNGs and quit
 $APP --settings themes               # open Settings on a tab: timers | themes | general | log
 $APP --start work                    # start a session on launch: work | short | long
+$APP --export-themes themes          # rewrite the built-in theme files in themes/ and quit
 NOTCHODORO_LOG_DIR=/tmp/x $APP       # use a scratch log folder instead of the real one
 ```
 (Glass doesn't render offscreen, so snapshot backgrounds appear plain; they're for checking layout.)
