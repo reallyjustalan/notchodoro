@@ -1,0 +1,65 @@
+# Notes for AI agents
+
+Notchodoro is a macOS menu bar pomodoro app (Swift, no dependencies, no Xcode project).
+See `README.md` for features and a file map.
+
+## Build & run locally
+
+```sh
+./build.sh            # -> build/Notchodoro.app (universal arm64 + x86_64)
+./build.sh --install  # quit running copy, install to /Applications, launch
+```
+
+Quick testing (1 "minute" = 1 second; sessions are NOT logged while this is on):
+```sh
+defaults write com.alan.notchodoro secondsPerMinute -float 1   # on
+defaults delete com.alan.notchodoro secondsPerMinute           # off
+```
+Restart the app after toggling. Always turn it off when done.
+
+Don't touch the user's real log at `~/Library/Application Support/Notchodoro/log.csv`.
+
+## Releasing a new version
+
+Distribution: a GitHub Release on `reallyjustalan/notchodoro` holds the zip; the Homebrew cask in
+`reallyjustalan/homebrew-tap` (`Casks/notchodoro.rb`) points at it by version and sha256.
+Users install/upgrade with `brew install --cask reallyjustalan/tap/notchodoro` / `brew upgrade --cask notchodoro`.
+
+**Use the script — don't do the steps by hand:**
+
+```sh
+./release.sh <version> --dry-run          # 1. check + build only, changes nothing
+./release.sh <version> --notes "What changed"   # 2. publish
+```
+
+- `<version>` is `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` and must be greater than the current
+  `CFBundleShortVersionString` in `Resources/Info.plist`. Patch for fixes, minor for features.
+- Write `--notes` as short user-facing bullet points (what changed for the user, not file names).
+  Without `--notes`, GitHub auto-generates notes from commits.
+
+What the script does, in order (it stops on the first error):
+1. Preflight: `gh`/`brew` present, `gh` logged in, on `main`, in sync with `origin/main`, clean tree, version is newer.
+2. Bumps `CFBundleShortVersionString` to `<version>` and increments `CFBundleVersion` in `Resources/Info.plist`.
+3. `./build.sh --release` → `build/Notchodoro-<version>.zip`.
+4. Commits "Release v<version>", tags `v<version>`, pushes both.
+5. Creates the GitHub Release with the zip, then re-downloads it and checks the sha256.
+6. Clones the tap into a temp dir, sets `version` + `sha256` in `Casks/notchodoro.rb`, commits, pushes.
+7. `brew update`, `brew audit --cask --online`, and checks `brew info` shows the new version.
+
+Before releasing:
+- Commit and push all code changes first (the script refuses a dirty tree).
+- Build and launch the app (`./build.sh --install`) to sanity-check the change.
+- Make sure testing mode is off.
+
+If it fails partway: fix the cause and re-run the **same** command. It detects an already
+bumped + tagged version and resumes from the GitHub Release step (re-uploading the zip and
+re-pointing the cask so they always match). Never delete or move a published tag.
+
+Done when: the script prints `Released Notchodoro <version>`, and
+`brew info --cask reallyjustalan/tap/notchodoro` shows the new version.
+
+### Signing (not set up yet)
+Releases are ad-hoc signed, so users must click "Open Anyway" on first launch (the cask's caveats
+say so). If the owner gets an Apple Developer ID, set `DEVELOPER_ID` and `NOTARY_PROFILE`
+(see the top of `build.sh`); `release.sh` then produces signed + notarized builds automatically.
+Once notarized, remove the `caveats` block from the cask and the "not notarized" note from `README.md`.

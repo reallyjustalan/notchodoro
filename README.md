@@ -31,13 +31,12 @@ open **System Settings → Privacy & Security** and click **Open Anyway** (or ru
 
 ### Releasing a new version
 
-1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`.
-2. `./build.sh --release`
-3. `gh release create v<version> build/Notchodoro-<version>.zip --title "Notchodoro <version>"`
-4. In [homebrew-tap](https://github.com/reallyjustalan/homebrew-tap), update `version` and `sha256` in `Casks/notchodoro.rb`.
+```sh
+./release.sh 1.1 --dry-run              # check + build only
+./release.sh 1.1 --notes "What changed" # bump, build, tag, GitHub Release, update Homebrew cask, verify
+```
 
-Needs only the Xcode Command Line Tools (Swift). No dependencies. Build cache lives in
-`~/Library/Caches/notchodoro-build` (kept off the iCloud-synced Desktop).
+Details (and notes for AI agents) in [AGENTS.md](AGENTS.md).
 
 ## Fine-tuning the ring
 
