@@ -122,7 +122,7 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     private func addActions() {
         for a in engine.actions {
-            let title = (a.primary ? "▶ " : "") + a.menuTitle
+            let title = a.menuTitle
             if a.needsConfirm {
                 menu.addItem(confirmMenu(title + "…", [("Confirm", a.run)]))
             } else {
@@ -202,7 +202,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         let every = Settings.shared.longBreakEvery
         let done = min(engine.completedInCycle, every)
         let dots = String(repeating: "●", count: done) + String(repeating: "○", count: every - done)
-        return "Cycle \(dots)  (long break after \(every))"
+        return "Cycle \(dots)"
     }
 
     private func confirmMenu(_ title: String, _ options: [(String, @MainActor () -> Void)]) -> NSMenuItem {
