@@ -42,12 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.onTick = { [weak self] in self?.refresh() }
         engine.onPlannedTimeReached = { [weak self] phase in
             let theme = Settings.shared.theme
-            let style = theme.alert(for: phase)
-            var level = Settings.shared.sound
-            if style == .gentle && level == .loud { level = .soft } // gentle never blares
-            Sound.play(for: phase, level: level)
-            if style == .standard { self?.glow.flash(GlowLook(theme: theme, phase: phase)) }
-            // gentle / maximal / flashing last the whole overtime: handled in refresh().
+            let alert = theme.alert(for: phase)
+            Sound.play(for: phase, level: Self.soundLevel(alert))
+            if alert.edges == .brief { self?.glow.brief(GlowLook(theme: theme, phase: phase), alert) }
+            // steady / pulse last the whole overtime: handled in refresh().
         }
 
         // Hidden helper for testing: `open Notchodoro.app --args --start work|short|long`
@@ -67,6 +65,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         refresh()
+
+        // Dev: `--preview-alert work|break` plays the active theme's alert preview (same as ▶ in Settings).
+        if let i = args.firstIndex(of: "--preview-alert"), i + 1 < args.count {
+            let phase: Phase = args[i + 1] == "break" ? .shortBreak : .work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                MainActor.assumeIsolated { self?.previewTheme(.alert(phase)) }
+            }
+        }
 
         // Dev: `--export-themes <dir>` writes the built-in themes as .notchodoro-theme files and quits.
         if let i = args.firstIndex(of: "--export-themes"), i + 1 < args.count {
@@ -110,6 +116,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlay.preview()
     }
 
+    /// Muted in General silences everything; otherwise the alert's own choice, or General's level.
+    private static func soundLevel(_ alert: AlertConfig) -> SoundLevel {
+        let general = Settings.shared.sound
+        guard general != .off else { return .off }
+        switch alert.sound {
+        case .general: return general
+        case .off: return .off
+        case .soft: return .soft
+        case .loud: return .loud
+        }
+    }
+
+    private var alertPreviewWork: DispatchWorkItem?
+
     /// Live preview while a theme is edited in Settings.
     private func previewTheme(_ change: ThemeChange) {
         let theme = Settings.shared.theme
@@ -121,9 +141,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .edge:
             glow.live(GlowLook(theme: theme, phase: .work))
         case .alert(let phase):
-            let style = theme.alert(for: phase)
-            if style == .minimal || style == .gentle { overlay.preview() }
-            glow.preview(GlowLook(theme: theme, phase: phase), style: style)
+            // Wait until a slider stops moving, then play the whole alert once (ring + edges, same timing).
+            alertPreviewWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let theme = Settings.shared.theme
+                    let alert = theme.alert(for: phase)
+                    let duration = self.glow.preview(GlowLook(theme: theme, phase: phase), alert)
+                    self.overlay.previewAlert(phase, duration: duration)
+                }
+            }
+            alertPreviewWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
         }
     }
 
@@ -155,13 +185,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Alerts that last the whole overtime.
         let theme = Settings.shared.theme
-        let style: AlertStyle? = engine.isOvertime ? theme.alert(for: engine.phase) : nil
-        let look = GlowLook(theme: theme, phase: engine.phase)
-        switch style {
-        case .maximal?: glow.hold(look)
-        case .flashing?: glow.pulse(look)
-        case .gentle?: glow.gentle(look)
-        default: if glow.isPersistent { glow.off() } // e.g. theme switched mid-overtime
+        let alert = theme.alert(for: engine.phase)
+        if engine.isOvertime && (alert.edges == .steady || alert.edges == .pulse) {
+            glow.persist(GlowLook(theme: theme, phase: engine.phase), alert)
+        } else if glow.isPersistent {
+            glow.off() // e.g. theme switched mid-overtime
         }
     }
 }

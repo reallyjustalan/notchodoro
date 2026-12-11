@@ -49,8 +49,6 @@ private final class OverlayPanel: NSPanel {
 final class NotchOverlay {
     /// Max distance the bar's head moves per redraw, in points (0.3pt ≈ 0.6px on Retina).
     private static let stepPoints: CGFloat = 0.3
-    /// Gentle alert: how long the ring takes to ease into the overtime colour.
-    private static let gentleSeconds: TimeInterval = 60
 
     private let panel: OverlayPanel
     private let track = CAShapeLayer()
@@ -69,7 +67,10 @@ final class NotchOverlay {
     private var lastDrawn: CGFloat = -1
     private var lastColor = ""
 
-    // Live preview (Settings): loops a fill → overtime sweep until shortly after the last change.
+    // Live preview (Settings). Sweep: loops fill → overtime until shortly after the last change.
+    // Alert: full ring easing from "finished" into the overtime colour, in step with the edge-glow preview.
+    private enum PreviewKind { case sweep, alert(Phase, ease: TimeInterval) }
+    private var previewKind = PreviewKind.sweep
     private var previewUntil: Date?
     private var previewStarted = Date()
     private var previewTimer: Timer?
@@ -223,15 +224,10 @@ final class NotchOverlay {
             stopRendering()
             draw(progress: 0, color: phase.color)
         } else if let ot = overtime {
-            // Done: hold a steady full loop (no flashing; static = no redraws).
-            // Gentle alert: ease from "finished" into the overtime colour over a minute instead.
+            // Done: hold a steady full loop (no flashing; static = no redraws once the colour settles).
+            // With a ring ease, it moves from "finished" to the overtime colour over that many seconds.
             stopRendering()
-            let theme = Settings.shared.theme
-            var c = theme.overtimeColor(phase)
-            if theme.alert(for: phase) == .gentle {
-                c = Theme.blend(theme.done.nsColor, c, CGFloat(min(1, ot / Self.gentleSeconds)))
-            }
-            draw(progress: 1, color: c)
+            draw(progress: 1, color: Settings.shared.theme.overtimeColor(phase, after: ot))
         } else {
             startRendering()
         }
@@ -252,11 +248,24 @@ final class NotchOverlay {
     // MARK: - Live preview
 
     /// Shows the current theme on the real ring: a looping fill → overtime sweep.
-    /// Each call extends it; it ends ~2.5 s after the last change and the ring returns to its real state.
+    /// Each call extends it; ~2.5 s after the last change the ring fades back to its real state.
     func preview() {
-        let now = Date()
+        if case .alert = previewKind, previewUntil != nil { previewStarted = Date() }
+        previewKind = .sweep
+        beginPreview(until: Date().addingTimeInterval(2.5))
+    }
+
+    /// Shows what the ring does when `phase` ends: full ring, easing into the overtime colour.
+    func previewAlert(_ phase: Phase, duration: TimeInterval) {
+        let ease = Settings.shared.theme.alert(for: phase).ringEase
+        previewKind = .alert(phase, ease: ease > 0 ? min(ease, 2.5) : 0)
+        previewStarted = Date()
+        beginPreview(until: Date().addingTimeInterval(max(2.5, duration)))
+    }
+
+    private func beginPreview(until: Date) {
         if previewUntil == nil {
-            previewStarted = now
+            previewStarted = Date()
             stopRendering()
             let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.previewTick() }
@@ -264,9 +273,10 @@ final class NotchOverlay {
             RunLoop.main.add(t, forMode: .common)
             previewTimer = t
         }
-        previewUntil = now.addingTimeInterval(2.5)
+        previewUntil = until
+        panel.alphaValue = 1
         if !panel.isVisible { panel.orderFrontRegardless() }
-        tintTrack(for: .work)
+        if case .alert(let phase, _) = previewKind { tintTrack(for: phase) } else { tintTrack(for: .work) }
         lastDrawn = -1
         previewTick()
     }
@@ -274,24 +284,69 @@ final class NotchOverlay {
     private func previewTick() {
         guard let until = previewUntil else { return }
         let now = Date()
-        if now >= until {
-            previewUntil = nil
-            previewTimer?.invalidate()
-            previewTimer = nil
-            lastDrawn = -1
-            track.strokeColor = nil
-            update(phase: phase, startedAt: startedAt, planned: planned, overtime: overtime) // back to reality
+        if now >= until { return endPreview() }
+        let theme = Settings.shared.theme
+        let elapsed = now.timeIntervalSince(previewStarted)
+        switch previewKind {
+        case .sweep:
+            if track.strokeColor == nil { tintTrack(for: .work) } // re-laid out mid-preview
+            let t = elapsed.truncatingRemainder(dividingBy: 3.2)
+            if t < 2.4 {
+                let p = t / 2.4
+                draw(progress: CGFloat(p), color: theme.progressColor(.work, p), force: true)
+            } else {
+                draw(progress: 1, color: theme.overtimeColor(.work), force: true)
+            }
+        case .alert(let phase, let ease):
+            if track.strokeColor == nil { tintTrack(for: phase) }
+            // A beat of "finished", then into the overtime colour (eased or instant).
+            let t = elapsed - 0.5
+            let c = t <= 0 ? theme.done.nsColor
+                : ease > 0 ? Theme.blend(theme.done.nsColor, theme.overtimeColor(phase), CGFloat(min(1, t / ease)))
+                : theme.overtimeColor(phase)
+            draw(progress: 1, color: c, force: true)
+        }
+    }
+
+    /// Fades from the preview back to the real state instead of snapping.
+    private func endPreview() {
+        previewUntil = nil
+        previewTimer?.invalidate()
+        previewTimer = nil
+        let fromEnd = bar.presentation()?.strokeEnd ?? bar.strokeEnd
+        let fromColor = bar.strokeColor, fromTrack = track.strokeColor
+
+        if phase == .idle && !Settings.shared.showRingWhenIdle {
+            // The ring is normally hidden: fade the whole thing out.
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.9; panel.animator().alphaValue = 0 }) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.previewUntil == nil else { return }
+                    self.panel.orderOut(nil)
+                    self.panel.alphaValue = 1
+                    self.lastDrawn = -1
+                    self.track.strokeColor = nil
+                    self.update(phase: self.phase, startedAt: self.startedAt, planned: self.planned, overtime: self.overtime)
+                }
+            }
             return
         }
-        let theme = Settings.shared.theme
-        if track.strokeColor == nil { tintTrack(for: .work) } // re-laid out mid-preview
-        let t = now.timeIntervalSince(previewStarted).truncatingRemainder(dividingBy: 3.2)
-        if t < 2.4 {
-            let p = t / 2.4
-            draw(progress: CGFloat(p), color: theme.progressColor(.work, p), force: true)
-        } else {
-            draw(progress: 1, color: theme.overtimeColor(.work), force: true)
+
+        lastDrawn = -1
+        track.strokeColor = nil
+        update(phase: phase, startedAt: startedAt, planned: planned, overtime: overtime) // jump the model to reality…
+        // …and animate the visible layers there.
+        func animate(_ layer: CALayer, _ key: String, from: Any?, to: Any?) {
+            let a = CABasicAnimation(keyPath: key)
+            a.fromValue = from
+            a.toValue = to
+            a.duration = 0.9
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(a, forKey: "previewEnd-" + key)
         }
+        animate(bar, "strokeEnd", from: fromEnd, to: bar.strokeEnd)
+        animate(bar, "strokeColor", from: fromColor, to: bar.strokeColor)
+        animate(bar, "shadowColor", from: fromColor, to: bar.shadowColor)
+        animate(track, "strokeColor", from: fromTrack, to: track.strokeColor)
     }
 
     // MARK: - Smooth fill

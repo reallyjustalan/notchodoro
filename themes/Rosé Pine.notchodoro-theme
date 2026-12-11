@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 0.4,
+      "edges" : "steady",
+      "fade_in" : 45,
+      "pulse_every" : 1.4,
+      "ring_ease" : 60,
+      "sound" : "soft"
+    }
+  },
+  "author" : "Palette: Rosé Pine",
+  "card" : {
+    "background" : "glass"
+  },
+  "colors" : {
+    "finished" : "#F6C177",
+    "focus" : "#EB6F92",
+    "idle" : "#6E6A86",
+    "long_break" : "#31748F",
+    "overtime" : "#C4A7E7",
+    "short_break" : "#9CCFD8"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Rosé Pine",
+  "ring" : {
+    "glow" : 8,
+    "thickness" : 4,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

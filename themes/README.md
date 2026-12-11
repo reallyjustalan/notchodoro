@@ -23,7 +23,10 @@ The easiest way: in **Settings → Themes**, duplicate a theme (+), tweak it, th
     "idle": "#9E9E9E"
   },
   "ring": { "thickness": 5, "glow": 10, "track_opacity": 0.55 },
-  "alerts": { "focus_end": "maximal", "break_end": "gentle" },
+  "alerts": {
+    "focus_end": { "ring_ease": 0, "edges": "steady", "fade_in": 0.8, "brightness": 0.7, "sound": "default" },
+    "break_end": "gentle"
+  },
   "edge_glow": { "size": 1.0, "strength": 0.9 },
   "card": { "background": "clear" }
 }
@@ -37,7 +40,13 @@ Everything except `format` is optional. Anything missing or invalid falls back t
 | `ring.thickness` | 1–12 (points) |
 | `ring.glow` | 0–24 (points) |
 | `ring.track_opacity` | 0–1, the unfilled part of the ring |
-| `alerts.focus_end`, `alerts.break_end` | `minimal`, `gentle`, `standard`, `maximal`, `flashing` |
+| `alerts.focus_end`, `alerts.break_end` | a preset name (`minimal`, `gentle`, `standard`, `maximal`, `flashing`) or an object: |
+| `…ring_ease` | seconds for the ring to ease into the overtime colour, 0–300 (0 = instant) |
+| `…edges` | screen edges: `off`, `brief`, `steady`, `pulse` |
+| `…fade_in` | seconds for the edge glow to appear, 0.2–120 |
+| `…brightness` | edge glow level, 0.1–1 |
+| `…pulse_every` | seconds per pulse, 0.6–4 |
+| `…sound` | `default` (Settings → General), `off`, `soft`, `loud` |
 | `edge_glow.size` | 0.5–2 |
 | `edge_glow.strength` | 0.2–1 |
 | `card.background` | `clear`, `glass`, `frosted` |

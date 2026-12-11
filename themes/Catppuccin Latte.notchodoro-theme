@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: Catppuccin",
+  "card" : {
+    "background" : "frosted"
+  },
+  "colors" : {
+    "finished" : "#40A02B",
+    "focus" : "#D20F39",
+    "idle" : "#9CA0B0",
+    "long_break" : "#7287FD",
+    "overtime" : "#8839EF",
+    "short_break" : "#04A5E5"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Catppuccin Latte",
+  "ring" : {
+    "glow" : 6,
+    "thickness" : 4,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

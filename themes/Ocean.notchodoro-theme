@@ -1,7 +1,21 @@
 {
   "alerts" : {
-    "break_end" : "standard",
-    "focus_end" : "gentle"
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 0.4,
+      "edges" : "steady",
+      "fade_in" : 45,
+      "pulse_every" : 1.4,
+      "ring_ease" : 60,
+      "sound" : "soft"
+    }
   },
   "card" : {
     "background" : "glass"

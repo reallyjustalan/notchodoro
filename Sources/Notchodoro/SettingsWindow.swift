@@ -87,9 +87,14 @@ final class SettingsWindowController {
 
 // MARK: - Shared pieces
 
+struct ListSection<Item> {
+    var title: String?
+    var items: [Item]
+}
+
 /// Sidebar list with + / − (and optional extras) below it. Selecting a row makes it the one in use.
 private struct ProfileList<Item: Identifiable, Row: View, Extra: View>: View where Item.ID == UUID {
-    let items: [Item]
+    let sections: [ListSection<Item>]
     let selection: UUID
     let select: (UUID) -> Void
     let add: () -> Void
@@ -97,10 +102,18 @@ private struct ProfileList<Item: Identifiable, Row: View, Extra: View>: View whe
     @ViewBuilder let row: (Item) -> Row
     @ViewBuilder let extra: () -> Extra
 
+    private var count: Int { sections.reduce(0) { $0 + $1.items.count } }
+
     var body: some View {
         VStack(spacing: 0) {
             List(selection: Binding<UUID?>(get: { selection }, set: { if let id = $0 { select(id) } })) {
-                ForEach(items) { item in row(item).tag(item.id).padding(.vertical, 3) }
+                ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                    if let title = section.title {
+                        Section(title) { rows(section.items) }
+                    } else {
+                        rows(section.items)
+                    }
+                }
             }
             .listStyle(.sidebar)
             Divider()
@@ -109,7 +122,7 @@ private struct ProfileList<Item: Identifiable, Row: View, Extra: View>: View whe
                     .help("Duplicate")
                 Button(action: delete) { Image(systemName: "minus").frame(width: 22, height: 20) }
                     .help("Delete")
-                    .disabled(items.count <= 1)
+                    .disabled(count <= 1)
                 Spacer()
                 extra()
             }
@@ -117,6 +130,10 @@ private struct ProfileList<Item: Identifiable, Row: View, Extra: View>: View whe
             .padding(6)
         }
         .frame(width: 210)
+    }
+
+    private func rows(_ items: [Item]) -> some View {
+        ForEach(items) { item in row(item).tag(item.id).padding(.vertical, 3) }
     }
 }
 
@@ -150,7 +167,9 @@ private struct SliderRow: View {
     var body: some View {
         LabeledContent(title) {
             HStack {
-                Slider(value: $value, in: range, step: step).frame(width: 180)
+                // No `step:` (it draws tick marks); round instead.
+                Slider(value: Binding(get: { value }, set: { value = (($0 / step).rounded() * step) }), in: range)
+                    .frame(width: 180)
                 Text(label(value)).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
             }
         }
@@ -168,7 +187,7 @@ private struct TimersPane: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ProfileList(items: store.timers, selection: store.activeTimerID, select: store.selectTimer,
+            ProfileList(sections: [ListSection(items: store.timers)], selection: store.activeTimerID, select: store.selectTimer,
                         add: store.duplicateTimer, delete: store.deleteTimer) { p in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.name)
@@ -210,14 +229,14 @@ private struct ThemesPane: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ProfileList(items: store.themes, selection: store.activeThemeID,
+            ProfileList(sections: themeSections, selection: store.activeThemeID,
                         select: { store.selectTheme($0); preview(.ring) },
                         add: store.duplicateTheme, delete: store.deleteTheme) { t in
                 HStack(spacing: 8) {
                     Swatches(theme: t)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t.name)
-                        if !t.author.isEmpty {
+                        if !t.author.isEmpty && !Theme.builtIns.contains(where: { $0.name == t.name }) {
                             Text(t.author).font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -264,19 +283,73 @@ private struct ThemesPane: View {
                 set: { var t = store.theme; t[keyPath: kp] = HexColor(NSColor($0)); store.updateTheme(t); preview(.ring) })
     }
 
-    private func alertRow(_ title: String, _ kp: WritableKeyPath<Theme, AlertStyle>, _ phase: Phase) -> some View {
-        LabeledContent(title) {
-            HStack(spacing: 8) {
-                Picker(title, selection: bind(kp, .alert(phase))) {
-                    ForEach(AlertStyle.allCases) { Text($0.title).tag($0) }
+    /// Notchodoro's own themes, then the classic palettes, then everything else (yours / imported).
+    private var themeSections: [ListSection<Theme>] {
+        let originals = Set(Theme.originals.map(\.name)), classics = Set(Theme.classics.map(\.name))
+        let sections = [
+            ListSection(title: "Notchodoro", items: store.themes.filter { originals.contains($0.name) }),
+            ListSection(title: "Classics", items: store.themes.filter { classics.contains($0.name) }),
+            ListSection(title: "Yours", items: store.themes.filter { !originals.contains($0.name) && !classics.contains($0.name) }),
+        ]
+        return sections.filter { !$0.items.isEmpty }
+    }
+
+    private func alertBind<T>(_ akp: WritableKeyPath<Theme, AlertConfig>, _ kp: WritableKeyPath<AlertConfig, T>,
+                              _ phase: Phase) -> Binding<T> {
+        Binding(get: { store.theme[keyPath: akp][keyPath: kp] },
+                set: { var t = store.theme; t[keyPath: akp][keyPath: kp] = $0; store.updateTheme(t); preview(.alert(phase)) })
+    }
+
+    /// Every part of an alert, explicitly; the preset picker just fills these in.
+    @ViewBuilder
+    private func alertSection(_ title: String, _ akp: WritableKeyPath<Theme, AlertConfig>, _ phase: Phase) -> some View {
+        let a = store.theme[keyPath: akp]
+        let lim = AlertConfig.limits
+        Section(title) {
+            LabeledContent("Preset") {
+                HStack(spacing: 8) {
+                    Picker("Preset", selection: Binding<AlertStyle?>(
+                        get: { a.preset },
+                        set: { if let style = $0 { var t = store.theme; t[keyPath: akp] = style.config; store.updateTheme(t); preview(.alert(phase)) } }
+                    )) {
+                        ForEach(AlertStyle.allCases) { Text($0.title).tag(Optional($0)) }
+                        if a.preset == nil { Text("Custom").tag(AlertStyle?.none) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 130)
+                    Button { preview(.alert(phase)) } label: { Image(systemName: "play.fill") }
+                        .buttonStyle(.borderless)
+                        .help("Preview")
                 }
-                .labelsHidden()
-                .frame(width: 130)
-                Button { preview(.alert(phase)) } label: { Image(systemName: "play.fill") }
-                    .buttonStyle(.borderless)
-                    .help("Preview")
+            }
+            Picker("Ring colour", selection: Binding<Bool>(
+                get: { a.ringEase > 0 },
+                set: { gradual in alertBind(akp, \.ringEase, phase).wrappedValue = gradual ? (a.ringEase > 0 ? a.ringEase : 30) : 0 }
+            )) {
+                Text("Switch instantly").tag(false)
+                Text("Change gradually").tag(true)
+            }
+            if a.ringEase > 0 {
+                SliderRow(title: "Over", value: alertBind(akp, \.ringEase, phase), range: 5...lim.ringEase.upperBound, step: 5) { seconds($0) }
+            }
+            Picker("Screen edges", selection: alertBind(akp, \.edges, phase)) {
+                ForEach(EdgeMode.allCases) { Text($0.title).tag($0) }
+            }
+            if a.edges != .off {
+                SliderRow(title: "Fade in", value: alertBind(akp, \.fadeIn, phase), range: lim.fadeIn.lowerBound...60, step: 0.1) { seconds($0) }
+                SliderRow(title: "Brightness", value: alertBind(akp, \.brightness, phase), range: lim.brightness, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
+            }
+            if a.edges == .pulse {
+                SliderRow(title: "Pulse every", value: alertBind(akp, \.pulseEvery, phase), range: lim.pulseEvery, step: 0.1) { seconds($0) }
+            }
+            Picker("Sound", selection: alertBind(akp, \.sound, phase)) {
+                ForEach(AlertSound.allCases) { Text($0.title).tag($0) }
             }
         }
+    }
+
+    private func seconds(_ v: Double) -> String {
+        v < 10 ? String(format: "%.1f s", v) : v < 120 ? "\(Int(v.rounded())) s" : String(format: "%d:%02d", Int(v) / 60, Int(v) % 60)
     }
 
     private var editor: some View {
@@ -285,10 +358,8 @@ private struct ThemesPane: View {
             Section {
                 TextField("Name", text: bind(\.name, .none))
             }
-            Section("Alerts") {
-                alertRow("Focus ends", \.focusAlert, .work)
-                alertRow("Break ends", \.breakAlert, .shortBreak)
-            }
+            alertSection("When focus ends", \.focusAlert, .work)
+            alertSection("When a break ends", \.breakAlert, .shortBreak)
             Section("Colours") {
                 RingPreview(theme: t)
                 ColorPicker("Focus", selection: color(\.focus), supportsOpacity: false)

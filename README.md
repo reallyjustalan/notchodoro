@@ -6,18 +6,17 @@ A tiny macOS menu bar pomodoro timer that draws a progress line around the MacBo
 - **Nothing auto-advances**: when a timer ends it keeps counting overtime (`+01:23`) until you click the next step. Ending early needs a confirm.
 - **Settings** (Menu → Settings…, ⌘,):
   - **Timers**: focus and break lengths. Built-ins: Classic 25·5·15, Deep Work 50·10·30, Sprint 15·3·10.
-  - **Themes**: colours, ring and alerts. Built-ins: Bold (default), Classic, Minimal, Neon, Ocean.
+  - **Themes**: colours, ring and alerts. Built-ins: Bold (default), Classic, Minimal, Neon, Ocean, plus classic
+    palettes: Catppuccin Mocha & Latte, Kanagawa, Tokyo Night, Dracula, Nord, Gruvbox, Solarized, Rosé Pine, Monokai, One Dark.
     Changes preview live on the real ring / screen edges. Less common options sit under *More options*.
   - **General**: sound, ring shape (around the notch / along the top edge), notch card, login.
   - **Log**: file location and columns.
 
   Timers and themes are independent; switch either from the menu (**Timer ▸**, **Theme ▸**).
-- **Alerts** (per theme, set separately for when focus ends and when a break ends):
-  - **Minimal**: the ring changes colour.
-  - **Gentle**: the ring eases into the new colour over a minute, the screen edges fade in faintly, sound is never Loud.
-  - **Standard**: the screen edges glow for a few seconds.
-  - **Maximal**: the screen edges stay softly lit until you act.
-  - **Flashing**: the screen edges pulse until you act (steady if Reduce Motion is on).
+- **Alerts** (per theme, separately for when focus ends and when a break ends). Each is explicit:
+  ring colour (switch instantly / change gradually over N s), screen edges (off / brief glow / stay lit / pulse),
+  fade-in, brightness, pulse speed, and sound. Presets fill these in: Minimal, Gentle, Standard, Maximal, Flashing.
+  Muted in Settings → General silences every alert. Pulse turns steady if Reduce Motion is on.
 - **Community themes**: `.notchodoro-theme` files; double-click or drag one onto Settings → Themes to add it.
   Format and sharing: [themes/README.md](themes/README.md).
 - **No notch?** The ring draws its own notch at the top centre, or pick *Along the top edge* in Settings → General.
@@ -120,6 +119,7 @@ APP=build/Notchodoro.app/Contents/MacOS/Notchodoro
 $APP --snapshot-tab /tmp/snap        # render the hover card (idle/focus/break × light/dark) to PNGs and quit
 $APP --settings themes               # open Settings on a tab: timers | themes | general | log
 $APP --start work                    # start a session on launch: work | short | long
+$APP --preview-alert work            # play the active theme's alert preview: work | break
 $APP --export-themes themes          # rewrite the built-in theme files in themes/ and quit
 NOTCHODORO_LOG_DIR=/tmp/x $APP       # use a scratch log folder instead of the real one
 ```

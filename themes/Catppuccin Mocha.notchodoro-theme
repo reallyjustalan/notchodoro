@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: Catppuccin",
+  "card" : {
+    "background" : "glass"
+  },
+  "colors" : {
+    "finished" : "#A6E3A1",
+    "focus" : "#F38BA8",
+    "idle" : "#6C7086",
+    "long_break" : "#B4BEFE",
+    "overtime" : "#CBA6F7",
+    "short_break" : "#89DCEB"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Catppuccin Mocha",
+  "ring" : {
+    "glow" : 10,
+    "thickness" : 4,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: Solarized",
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#859900",
+    "focus" : "#DC322F",
+    "idle" : "#839496",
+    "long_break" : "#268BD2",
+    "overtime" : "#6C71C4",
+    "short_break" : "#2AA198"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Solarized",
+  "ring" : {
+    "glow" : 4,
+    "thickness" : 3,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

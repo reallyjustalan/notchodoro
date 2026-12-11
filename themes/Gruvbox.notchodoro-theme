@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: Gruvbox",
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#B8BB26",
+    "focus" : "#FB4934",
+    "idle" : "#928374",
+    "long_break" : "#83A598",
+    "overtime" : "#D3869B",
+    "short_break" : "#8EC07C"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Gruvbox",
+  "ring" : {
+    "glow" : 6,
+    "thickness" : 5,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

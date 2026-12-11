@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: Monokai",
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#A6E22E",
+    "focus" : "#F92672",
+    "idle" : "#75715E",
+    "long_break" : "#AE81FF",
+    "overtime" : "#FD971F",
+    "short_break" : "#66D9EF"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Monokai",
+  "ring" : {
+    "glow" : 10,
+    "thickness" : 5,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

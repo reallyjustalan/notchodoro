@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 0.7,
+      "edges" : "steady",
+      "fade_in" : 0.8,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 0.7,
+      "edges" : "steady",
+      "fade_in" : 0.8,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: Dracula",
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#50FA7B",
+    "focus" : "#FF5555",
+    "idle" : "#6272A4",
+    "long_break" : "#BD93F9",
+    "overtime" : "#FF79C6",
+    "short_break" : "#8BE9FD"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Dracula",
+  "ring" : {
+    "glow" : 12,
+    "thickness" : 5,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

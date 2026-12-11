@@ -18,11 +18,7 @@ struct GlowLook: Equatable {
 }
 
 /// A soft glow around the edges of every screen, used when a timer reaches its end. Click-through.
-///
-///   flash()   standard: fade in, hold a few seconds, fade out
-///   hold()    maximal:  fade in, settle to a steady soft glow, stay until off()
-///   pulse()   flashing: pulse until off() (steady instead if Reduce Motion is on)
-///   gentle()  gentle:   fade in very slowly to a faint glow, stay until off()
+/// Driven by an AlertConfig: brief (fade in, hold, fade out), steady (stay lit), or pulse.
 @MainActor
 final class ScreenGlow {
     private final class GlowPanel: NSPanel {
@@ -31,19 +27,18 @@ final class ScreenGlow {
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     }
 
-    enum Mode { case off, flash, hold, pulse, gentle, preview }
+    enum Mode { case off, brief, steady, pulse, preview }
     private(set) var mode = Mode.off
     private var look: GlowLook?
+    private var configKey = ""
     private var panels: [(panel: GlowPanel, layer: CALayer)] = []
     private var pending: [DispatchWorkItem] = []
     private var liveUntil: Date?
-
-    private static let peak: Float = 1.0
-    private static let steady: Float = 0.55
-    private static let faint: Float = 0.4
+    private var pulseLevel: Float = 1
+    private var pulsePeriod: TimeInterval = 1.4
 
     /// Alert glows that last for the whole overtime.
-    var isPersistent: Bool { mode == .hold || mode == .pulse || mode == .gentle }
+    var isPersistent: Bool { mode == .steady || mode == .pulse }
 
     init() {
         NotificationCenter.default.addObserver(
@@ -55,37 +50,29 @@ final class ScreenGlow {
 
     // MARK: - Alerts
 
-    func flash(_ look: GlowLook) {
-        begin(.flash, look)
-        fade(to: Self.peak, duration: 0.6)
-        after(3.0) { self.fade(to: 0, duration: 1.4) }
-        after(4.5) { self.finish() }
+    /// One-off glow when time's up (EdgeMode.brief).
+    func brief(_ look: GlowLook, _ c: AlertConfig) {
+        begin(.brief, look)
+        let level = Float(c.brightness)
+        fade(to: level, duration: c.fadeIn)
+        after(c.fadeIn + 3) { self.fade(to: 0, duration: 1.4) }
+        after(c.fadeIn + 4.5) { self.finish() }
     }
 
-    func hold(_ look: GlowLook) {
-        if mode == .hold && self.look == look { return } // already showing; stay steady
-        let wasHolding = mode == .hold
-        begin(.hold, look)
-        if wasHolding {
-            fade(to: Self.steady, duration: 0.4) // look changed only
+    /// Glow that lasts the whole overtime (EdgeMode.steady / .pulse). Safe to call every second.
+    func persist(_ look: GlowLook, _ c: AlertConfig) {
+        let key = "\(c.edges.rawValue)|\(c.brightness)|\(c.pulseEvery)"
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let target: Mode = (c.edges == .pulse && !reduceMotion) ? .pulse : .steady
+        if mode == target && self.look == look && configKey == key { return } // already showing
+        let restyle = isPersistent // already lit: just switch, don't replay the fade-in
+        begin(target, look)
+        configKey = key
+        if target == .pulse {
+            startPulsing(level: Float(c.brightness), period: c.pulseEvery)
         } else {
-            fade(to: Self.peak, duration: 0.8)
-            after(6) { self.fade(to: Self.steady, duration: 2.5) }
+            fade(to: Float(c.brightness), duration: restyle ? 0.4 : c.fadeIn)
         }
-    }
-
-    func pulse(_ look: GlowLook) {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return hold(look) }
-        if mode == .pulse && self.look == look { return }
-        begin(.pulse, look)
-        startPulsing()
-    }
-
-    func gentle(_ look: GlowLook) {
-        if mode == .gentle && self.look == look { return }
-        let wasGentle = mode == .gentle
-        begin(.gentle, look)
-        fade(to: Self.faint, duration: wasGentle ? 0.4 : 45)
     }
 
     func off() {
@@ -93,46 +80,50 @@ final class ScreenGlow {
         cancelPending()
         mode = .off
         liveUntil = nil
-        fade(to: 0, duration: 0.5)
-        after(0.6) { self.finish() }
+        fade(to: 0, duration: 0.6)
+        after(0.7) { self.finish() }
     }
 
     // MARK: - Previews (Settings)
 
-    /// Plays an alert style once, sped up, then goes away.
-    func preview(_ look: GlowLook, style: AlertStyle) {
-        guard !isPersistent else { return } // a real alert is showing; don't fight it
-        switch style {
-        case .minimal:
+    /// Plays an alert once, sped up, and fades away. Returns how long it runs (for syncing the ring preview).
+    @discardableResult
+    func preview(_ look: GlowLook, _ c: AlertConfig) -> TimeInterval {
+        guard !isPersistent else { return 3 } // a real alert is showing; don't fight it
+        let fadeIn = min(c.fadeIn, 2.0)
+        let level = Float(c.brightness)
+        switch c.edges {
+        case .off:
             off()
-        case .standard:
-            flash(look)
-            mode = .preview
-        case .gentle:
+            return 3
+        case .brief:
             begin(.preview, look)
-            fade(to: Self.faint, duration: 2.5)
-            after(4) { self.fade(to: 0, duration: 1.5) }
-            after(5.6) { self.finish() }
-        case .maximal:
+            fade(to: level, duration: fadeIn)
+            after(fadeIn + 2.2) { self.fade(to: 0, duration: 1.4) }
+            after(fadeIn + 3.7) { self.finish() }
+            return fadeIn + 2.2
+        case .steady:
             begin(.preview, look)
-            fade(to: Self.peak, duration: 0.8)
-            after(2.5) { self.fade(to: Self.steady, duration: 1.5) }
-            after(5.5) { self.fade(to: 0, duration: 1.2) }
-            after(6.8) { self.finish() }
-        case .flashing:
+            fade(to: level, duration: fadeIn)
+            after(fadeIn + 2.5) { self.fade(to: 0, duration: 1.6) }
+            after(fadeIn + 4.2) { self.finish() }
+            return fadeIn + 2.5
+        case .pulse:
             begin(.preview, look)
-            startPulsing()
-            after(4.2) { self.fade(to: 0, duration: 0.6) }
-            after(4.9) { self.finish() }
+            startPulsing(level: level, period: c.pulseEvery)
+            let run = max(3.5, c.pulseEvery * 3)
+            after(run) { self.fade(to: 0, duration: 0.9) }
+            after(run + 1.0) { self.finish() }
+            return run
         }
     }
 
-    /// Steady glow while a glow setting is being dragged; fades ~1.5 s after the last call.
+    /// Steady glow while an edge-glow setting is being dragged; fades ~1.5 s after the last call.
     func live(_ look: GlowLook) {
         guard !isPersistent else { return }
         if mode != .preview || liveUntil == nil {
             begin(.preview, look)
-            fade(to: Self.steady, duration: 0.3)
+            fade(to: 0.7, duration: 0.3)
         } else if self.look != look {
             self.look = look
             for p in panels { paint(p.layer, look) }
@@ -141,8 +132,8 @@ final class ScreenGlow {
         after(1.6) { [weak self] in
             guard let self, let until = self.liveUntil, Date() >= until else { return }
             self.liveUntil = nil
-            self.fade(to: 0, duration: 0.6)
-            self.after(0.7) { if self.liveUntil == nil && self.mode == .preview { self.finish() } }
+            self.fade(to: 0, duration: 0.9)
+            self.after(1.0) { if self.liveUntil == nil && self.mode == .preview { self.finish() } }
         }
     }
 
@@ -151,6 +142,7 @@ final class ScreenGlow {
     private func begin(_ mode: Mode, _ look: GlowLook) {
         cancelPending()
         liveUntil = nil
+        configKey = ""
         self.mode = mode
         self.look = look
         if panels.isEmpty { buildPanels() }
@@ -161,16 +153,18 @@ final class ScreenGlow {
         }
     }
 
-    private func startPulsing() {
+    private func startPulsing(level: Float, period: TimeInterval) {
+        pulseLevel = level
+        pulsePeriod = period
         for p in panels {
             let a = CABasicAnimation(keyPath: "opacity")
-            a.fromValue = 0.12
-            a.toValue = 1.0
-            a.duration = 0.7
+            a.fromValue = level * 0.12
+            a.toValue = level
+            a.duration = period / 2
             a.autoreverses = true
             a.repeatCount = .infinity
             a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            p.layer.opacity = 1
+            p.layer.opacity = level
             p.layer.add(a, forKey: "pulse")
         }
     }
@@ -186,12 +180,13 @@ final class ScreenGlow {
 
     private func screensChanged() {
         let current = mode, l = look
+        let level = panels.first?.layer.opacity ?? pulseLevel
         for p in panels { p.panel.orderOut(nil) }
         panels = []
         guard current != .off, let l else { return }
         begin(current, l)
-        if current == .pulse { startPulsing() } else {
-            for p in panels { p.layer.opacity = current == .gentle ? Self.faint : Self.steady }
+        if current == .pulse { startPulsing(level: pulseLevel, period: pulsePeriod) } else {
+            for p in panels { p.layer.opacity = level }
         }
     }
 

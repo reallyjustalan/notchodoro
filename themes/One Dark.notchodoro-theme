@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: One Dark",
+  "card" : {
+    "background" : "clear"
+  },
+  "colors" : {
+    "finished" : "#98C379",
+    "focus" : "#E06C75",
+    "idle" : "#5C6370",
+    "long_break" : "#61AFEF",
+    "overtime" : "#C678DD",
+    "short_break" : "#56B6C2"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "One Dark",
+  "ring" : {
+    "glow" : 8,
+    "thickness" : 4,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

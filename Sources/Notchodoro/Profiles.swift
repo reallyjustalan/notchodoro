@@ -76,18 +76,127 @@ struct TimerPreset: Codable, Identifiable, Hashable {
     }
 }
 
-// MARK: - Themes
+// MARK: - Alerts
 
-/// How "time's up" is shown, from quietest to loudest. Set separately for the end of focus and of breaks.
-enum AlertStyle: String, Codable, CaseIterable, Identifiable {
-    case minimal   // ring changes colour, nothing else
-    case gentle    // ring eases into the new colour; screen edges fade in very slowly and faintly; sound capped at Soft
-    case standard  // screen edges glow for a few seconds
-    case maximal   // screen edges glow and stay softly lit until you act
-    case flashing  // screen edges pulse until you act
+/// What the screen edges do when time's up.
+enum EdgeMode: String, Codable, CaseIterable, Identifiable {
+    case off     // nothing
+    case brief   // fade in, hold a few seconds, fade out
+    case steady  // fade in and stay lit until you act
+    case pulse   // pulse until you act
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .off: return "Off"
+        case .brief: return "Brief glow"
+        case .steady: return "Stay lit"
+        case .pulse: return "Pulse"
+        }
+    }
+}
+
+/// Sound for one alert. `general` follows Settings → General; Muted there silences everything.
+enum AlertSound: String, Codable, CaseIterable, Identifiable {
+    case general = "default", off, soft, loud
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: return "Default"
+        case .off: return "Off"
+        case .soft: return "Soft"
+        case .loud: return "Loud"
+        }
+    }
+}
+
+/// Exactly what happens when a timer ends. Set separately for the end of focus and of breaks.
+struct AlertConfig: Codable, Hashable {
+    var ringEase = 0.0        // seconds for the ring to ease into the overtime colour (0 = instant), 0–300
+    var edges = EdgeMode.brief
+    var fadeIn = 0.6          // seconds for the edge glow to appear, 0.2–120
+    var brightness = 1.0      // edge glow level it settles at, 0.1–1
+    var pulseEvery = 1.4      // seconds per pulse, 0.6–4
+    var sound = AlertSound.general
+
+    static let limits = (ringEase: 0.0...300.0, fadeIn: 0.2...120.0, brightness: 0.1...1.0, pulseEvery: 0.6...4.0)
+
+    func clamped() -> AlertConfig {
+        var c = self
+        c.ringEase = min(max(ringEase, Self.limits.ringEase.lowerBound), Self.limits.ringEase.upperBound)
+        c.fadeIn = min(max(fadeIn, Self.limits.fadeIn.lowerBound), Self.limits.fadeIn.upperBound)
+        c.brightness = min(max(brightness, Self.limits.brightness.lowerBound), Self.limits.brightness.upperBound)
+        c.pulseEvery = min(max(pulseEvery, Self.limits.pulseEvery.lowerBound), Self.limits.pulseEvery.upperBound)
+        return c
+    }
+
+    /// Only the settings that matter for the chosen edge mode (for comparing against presets).
+    private var essence: [String] {
+        var e = ["\(Int(ringEase.rounded()))", edges.rawValue, sound.rawValue]
+        if edges != .off { e += [String(format: "%.1f", fadeIn), String(format: "%.2f", brightness)] }
+        if edges == .pulse { e.append(String(format: "%.1f", pulseEvery)) }
+        return e
+    }
+
+    /// The named preset these settings match, if any.
+    var preset: AlertStyle? { AlertStyle.allCases.first { $0.config.essence == essence } }
+    var title: String { preset?.title ?? "Custom" }
+
+    // File keys
+    private enum K: String, CodingKey {
+        case ringEase = "ring_ease", edges, fadeIn = "fade_in", brightness, pulseEvery = "pulse_every", sound
+    }
+
+    init(ringEase: Double = 0, edges: EdgeMode = .brief, fadeIn: Double = 0.6, brightness: Double = 1,
+         pulseEvery: Double = 1.4, sound: AlertSound = .general) {
+        (self.ringEase, self.edges, self.fadeIn, self.brightness, self.pulseEvery, self.sound)
+            = (ringEase, edges, fadeIn, brightness, pulseEvery, sound)
+    }
+
+    /// Accepts a preset name ("gentle") or an object with any subset of the fields.
+    init(from decoder: Decoder) throws {
+        if let name = try? decoder.singleValueContainer().decode(String.self) {
+            self = (AlertStyle(rawValue: name.lowercased()) ?? .standard).config
+            return
+        }
+        var c = AlertStyle.standard.config
+        let k = try decoder.container(keyedBy: K.self)
+        c.ringEase = (try? k.decodeIfPresent(Double.self, forKey: .ringEase)) ?? c.ringEase
+        c.edges = (try? k.decodeIfPresent(String.self, forKey: .edges)).flatMap { EdgeMode(rawValue: $0.lowercased()) } ?? c.edges
+        c.fadeIn = (try? k.decodeIfPresent(Double.self, forKey: .fadeIn)) ?? c.fadeIn
+        c.brightness = (try? k.decodeIfPresent(Double.self, forKey: .brightness)) ?? c.brightness
+        c.pulseEvery = (try? k.decodeIfPresent(Double.self, forKey: .pulseEvery)) ?? c.pulseEvery
+        c.sound = (try? k.decodeIfPresent(String.self, forKey: .sound)).flatMap { AlertSound(rawValue: $0.lowercased()) } ?? c.sound
+        self = c.clamped()
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var k = encoder.container(keyedBy: K.self)
+        try k.encode(ringEase, forKey: .ringEase)
+        try k.encode(edges.rawValue, forKey: .edges)
+        try k.encode(fadeIn, forKey: .fadeIn)
+        try k.encode(brightness, forKey: .brightness)
+        try k.encode(pulseEvery, forKey: .pulseEvery)
+        try k.encode(sound.rawValue, forKey: .sound)
+    }
+}
+
+/// Named alert presets, from quietest to loudest. Picking one fills in an AlertConfig.
+enum AlertStyle: String, CaseIterable, Identifiable {
+    case minimal, gentle, standard, maximal, flashing
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
+    var config: AlertConfig {
+        switch self {
+        case .minimal: return AlertConfig(edges: .off)
+        case .gentle: return AlertConfig(ringEase: 60, edges: .steady, fadeIn: 45, brightness: 0.4, sound: .soft)
+        case .standard: return AlertConfig(edges: .brief, fadeIn: 0.6, brightness: 1)
+        case .maximal: return AlertConfig(edges: .steady, fadeIn: 0.8, brightness: 0.7)
+        case .flashing: return AlertConfig(edges: .pulse, fadeIn: 0.3, brightness: 1, pulseEvery: 1.4)
+        }
+    }
 }
+
+// MARK: - Themes
 
 /// A theme: how Notchodoro looks and alerts. Never affects timing.
 /// Its JSON form is also the shareable `.notchodoro-theme` file format (see themes/README.md).
@@ -107,14 +216,14 @@ struct Theme: Identifiable, Hashable {
     var glow: Double          // 0–24 pt
     var trackOpacity = 0.55   // unfilled part of the ring, 0–1
     // Alerts
-    var focusAlert: AlertStyle
-    var breakAlert: AlertStyle
+    var focusAlert: AlertConfig
+    var breakAlert: AlertConfig
     var edgeSize = 1.0        // screen-edge glow depth multiplier, 0.5–2
-    var edgeStrength = 0.9    // screen-edge glow brightness, 0.2–1
+    var edgeStrength = 0.9    // screen-edge glow colour intensity, 0.2–1
     // Hover card
     var tabBackground: String // clear | glass | frosted
 
-    func alert(for phase: Phase) -> AlertStyle { phase == .work ? focusAlert : breakAlert }
+    func alert(for phase: Phase) -> AlertConfig { phase == .work ? focusAlert : breakAlert }
 
     func color(_ phase: Phase) -> NSColor {
         switch phase {
@@ -136,6 +245,13 @@ struct Theme: Identifiable, Hashable {
         phase == .work ? overtime.nsColor : done.nsColor
     }
 
+    /// Overtime colour `elapsed` seconds in, honouring the alert's ring ease.
+    func overtimeColor(_ phase: Phase, after elapsed: TimeInterval) -> NSColor {
+        let ease = alert(for: phase).ringEase
+        guard ease > 0 else { return overtimeColor(phase) }
+        return Self.blend(done.nsColor, overtimeColor(phase), CGFloat(min(1, max(0, elapsed / ease))))
+    }
+
     func clamped() -> Theme {
         var t = self
         t.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
@@ -146,6 +262,8 @@ struct Theme: Identifiable, Hashable {
         t.trackOpacity = min(max(trackOpacity, 0), 1)
         t.edgeSize = min(max(edgeSize, 0.5), 2)
         t.edgeStrength = min(max(edgeStrength, 0.2), 1)
+        t.focusAlert = focusAlert.clamped()
+        t.breakAlert = breakAlert.clamped()
         if !["clear", "glass", "frosted"].contains(t.tabBackground) { t.tabBackground = "clear" }
         return t
     }
@@ -166,24 +284,53 @@ struct Theme: Identifiable, Hashable {
                        alpha: 1)
     }
 
-    static let builtIns: [Theme] = [
-        Theme(name: "Bold", focus: HexColor("#FF4A3D"), shortBreak: HexColor("#38C3FF"), longBreak: HexColor("#5C5CFF"),
-              done: HexColor("#2EE66B"), overtime: HexColor("#B65CFF"), idle: HexColor("#A0A0A0"),
-              ringWidth: 6, glow: 12, focusAlert: .maximal, breakAlert: .maximal, tabBackground: "clear"),
-        Theme(name: "Classic", focus: HexColor("#FF5440"), shortBreak: HexColor("#38C3FF"), longBreak: HexColor("#5647FF"),
-              done: HexColor("#33FF54"), overtime: HexColor("#DB4DFF"), idle: HexColor("#9E9E9E"),
-              ringWidth: 4, glow: 8, focusAlert: .standard, breakAlert: .standard, tabBackground: "clear"),
-        Theme(name: "Minimal", focus: HexColor("#E6E6E6"), shortBreak: HexColor("#A8C8E0"), longBreak: HexColor("#B0B0D8"),
-              done: HexColor("#8FD9A8"), overtime: HexColor("#C9A6FF"), idle: HexColor("#808080"),
-              ringWidth: 2, glow: 0, trackOpacity: 0.35, focusAlert: .minimal, breakAlert: .minimal, tabBackground: "frosted"),
-        Theme(name: "Neon", focus: HexColor("#FF2BD6"), shortBreak: HexColor("#00E5FF"), longBreak: HexColor("#7A5CFF"),
-              done: HexColor("#39FF14"), overtime: HexColor("#FFE600"), idle: HexColor("#8A8AA0"),
-              ringWidth: 5, glow: 16, focusAlert: .maximal, breakAlert: .flashing, edgeSize: 1.3, edgeStrength: 1,
-              tabBackground: "clear"),
-        Theme(name: "Ocean", focus: HexColor("#2F6BFF"), shortBreak: HexColor("#7DD3FC"), longBreak: HexColor("#818CF8"),
-              done: HexColor("#2EE0C0"), overtime: HexColor("#FF7A59"), idle: HexColor("#8FA3B8"),
-              ringWidth: 4, glow: 8, focusAlert: .gentle, breakAlert: .standard, edgeStrength: 0.7, tabBackground: "glass"),
+    /// Compact constructor for the built-ins: colours in order focus, short break, long break, finished, overtime, idle.
+    private static func make(_ name: String, _ author: String, _ c: [String], width: Double = 4, glow: Double = 8,
+                             track: Double = 0.55, focus: AlertStyle = .standard, breaks: AlertStyle = .standard,
+                             edgeSize: Double = 1, edgeStrength: Double = 0.9, card: String = "clear") -> Theme {
+        Theme(name: name, author: author, focus: HexColor(c[0]), shortBreak: HexColor(c[1]), longBreak: HexColor(c[2]),
+              done: HexColor(c[3]), overtime: HexColor(c[4]), idle: HexColor(c[5]), ringWidth: width, glow: glow,
+              trackOpacity: track, focusAlert: focus.config, breakAlert: breaks.config, edgeSize: edgeSize,
+              edgeStrength: edgeStrength, tabBackground: card)
+    }
+
+    /// Notchodoro's own themes.
+    static let originals: [Theme] = [
+        make("Bold", "", ["#FF4A3D", "#38C3FF", "#5C5CFF", "#2EE66B", "#B65CFF", "#A0A0A0"],
+             width: 6, glow: 12, focus: .maximal, breaks: .maximal),
+        make("Classic", "", ["#FF5440", "#38C3FF", "#5647FF", "#33FF54", "#DB4DFF", "#9E9E9E"]),
+        make("Minimal", "", ["#E6E6E6", "#A8C8E0", "#B0B0D8", "#8FD9A8", "#C9A6FF", "#808080"],
+             width: 2, glow: 0, track: 0.35, focus: .minimal, breaks: .minimal, card: "frosted"),
+        make("Neon", "", ["#FF2BD6", "#00E5FF", "#7A5CFF", "#39FF14", "#FFE600", "#8A8AA0"],
+             width: 5, glow: 16, focus: .maximal, breaks: .flashing, edgeSize: 1.3, edgeStrength: 1),
+        make("Ocean", "", ["#2F6BFF", "#7DD3FC", "#818CF8", "#2EE0C0", "#FF7A59", "#8FA3B8"],
+             focus: .gentle, breaks: .standard, edgeStrength: 0.7, card: "glass"),
     ]
+
+    /// Long-standing editor/terminal palettes, mapped onto the ring's roles.
+    static let classics: [Theme] = [
+        make("Catppuccin Mocha", "Palette: Catppuccin", ["#F38BA8", "#89DCEB", "#B4BEFE", "#A6E3A1", "#CBA6F7", "#6C7086"],
+             glow: 10, card: "glass"),
+        make("Catppuccin Latte", "Palette: Catppuccin", ["#D20F39", "#04A5E5", "#7287FD", "#40A02B", "#8839EF", "#9CA0B0"],
+             glow: 6, card: "frosted"),
+        make("Kanagawa", "Palette: Kanagawa",
+             ["#E82424", "#7FB4CA", "#7E9CD8", "#98BB6C", "#957FB8", "#727169"], width: 5, glow: 6, card: "glass"),
+        make("Tokyo Night", "Palette: Tokyo Night", ["#F7768E", "#7DCFFF", "#7AA2F7", "#9ECE6A", "#BB9AF7", "#565F89"],
+             glow: 12, focus: .maximal),
+        make("Dracula", "Palette: Dracula", ["#FF5555", "#8BE9FD", "#BD93F9", "#50FA7B", "#FF79C6", "#6272A4"],
+             width: 5, glow: 12, focus: .maximal, breaks: .maximal),
+        make("Nord", "Palette: Nord", ["#BF616A", "#88C0D0", "#5E81AC", "#A3BE8C", "#B48EAD", "#7B88A1"],
+             glow: 4, focus: .gentle, breaks: .gentle, edgeStrength: 0.7, card: "frosted"),
+        make("Gruvbox", "Palette: Gruvbox", ["#FB4934", "#8EC07C", "#83A598", "#B8BB26", "#D3869B", "#928374"], width: 5, glow: 6),
+        make("Solarized", "Palette: Solarized", ["#DC322F", "#2AA198", "#268BD2", "#859900", "#6C71C4", "#839496"],
+             width: 3, glow: 4),
+        make("Rosé Pine", "Palette: Rosé Pine", ["#EB6F92", "#9CCFD8", "#31748F", "#F6C177", "#C4A7E7", "#6E6A86"],
+             glow: 8, focus: .gentle, breaks: .standard, card: "glass"),
+        make("Monokai", "Palette: Monokai", ["#F92672", "#66D9EF", "#AE81FF", "#A6E22E", "#FD971F", "#75715E"], width: 5, glow: 10),
+        make("One Dark", "Palette: One Dark", ["#E06C75", "#56B6C2", "#61AFEF", "#98C379", "#C678DD", "#5C6370"]),
+    ]
+
+    static let builtIns = originals + classics
 }
 
 // MARK: Theme file format (also used for storage)
@@ -194,7 +341,9 @@ struct Theme: Identifiable, Hashable {
 //   "colors": { "focus": "#FF2BD6", "short_break": "#00E5FF", "long_break": "#7A5CFF",
 //               "finished": "#39FF14", "overtime": "#FFE600", "idle": "#8A8AA0" },
 //   "ring":   { "thickness": 5, "glow": 16, "track_opacity": 0.55 },
-//   "alerts": { "focus_end": "maximal", "break_end": "flashing" },
+//   "alerts": { "focus_end": { "ring_ease": 0, "edges": "steady", "fade_in": 0.8, "brightness": 0.7,
+//                              "pulse_every": 1.4, "sound": "default" },
+//               "break_end": "flashing" },          // a preset name works too
 //   "edge_glow": { "size": 1.3, "strength": 1.0 },
 //   "card":   { "background": "clear" }
 // }
@@ -222,16 +371,13 @@ extension Theme: Codable {
     private enum Card: String, CodingKey { case background }
 
     init(from decoder: Decoder) throws {
-        var t = Theme.builtIns[1] // Classic supplies anything missing
+        var t = Theme.originals[1] // Classic supplies anything missing
         let k = try decoder.container(keyedBy: K.self)
         func hex<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> HexColor? {
             (try? c.decodeIfPresent(String.self, forKey: key)).flatMap(HexColor.parse)
         }
         func num<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> Double? {
             try? c.decodeIfPresent(Double.self, forKey: key)
-        }
-        func alert<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> AlertStyle? {
-            (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { AlertStyle(rawValue: $0.lowercased()) }
         }
 
         t.id = (try? k.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
@@ -248,10 +394,9 @@ extension Theme: Codable {
         t.ringWidth = num(k, .ringWidth) ?? t.ringWidth
         t.glow = num(k, .glow) ?? t.glow
         t.tabBackground = (try? k.decodeIfPresent(String.self, forKey: .tabBackground)) ?? t.tabBackground
-        if let old = (try? k.decodeIfPresent(String.self, forKey: .alert)) ?? nil {
-            let style = AlertStyle(rawValue: old) ?? .standard
-            t.focusAlert = style
-            t.breakAlert = style
+        if let old = try? k.decodeIfPresent(AlertConfig.self, forKey: .alert) {
+            t.focusAlert = old
+            t.breakAlert = old
         }
 
         // File format
@@ -269,8 +414,8 @@ extension Theme: Codable {
             t.trackOpacity = num(r, .trackOpacity) ?? t.trackOpacity
         }
         if let a = try? k.nestedContainer(keyedBy: A.self, forKey: .alerts) {
-            t.focusAlert = alert(a, .focusEnd) ?? t.focusAlert
-            t.breakAlert = alert(a, .breakEnd) ?? t.breakAlert
+            t.focusAlert = (try? a.decodeIfPresent(AlertConfig.self, forKey: .focusEnd)) ?? t.focusAlert
+            t.breakAlert = (try? a.decodeIfPresent(AlertConfig.self, forKey: .breakEnd)) ?? t.breakAlert
         }
         if let e = try? k.nestedContainer(keyedBy: E.self, forKey: .edgeGlow) {
             t.edgeSize = num(e, .size) ?? t.edgeSize
@@ -301,8 +446,8 @@ extension Theme: Codable {
         try r.encode(glow, forKey: .glow)
         try r.encode(trackOpacity, forKey: .trackOpacity)
         var a = k.nestedContainer(keyedBy: A.self, forKey: .alerts)
-        try a.encode(focusAlert.rawValue, forKey: .focusEnd)
-        try a.encode(breakAlert.rawValue, forKey: .breakEnd)
+        try a.encode(focusAlert, forKey: .focusEnd)
+        try a.encode(breakAlert, forKey: .breakEnd)
         var e = k.nestedContainer(keyedBy: E.self, forKey: .edgeGlow)
         try e.encode(edgeSize, forKey: .size)
         try e.encode(edgeStrength, forKey: .strength)
@@ -372,7 +517,7 @@ final class Profiles: ObservableObject {
             activeTheme = themes[0].id // Bold: strongly visible by default
             // Migrate pre-profile look settings into "My Look" (available, not selected).
             if d.object(forKey: "ringWidth") != nil || d.object(forKey: "ringGlow") != nil || d.object(forKey: "tabBackground") != nil {
-                var mine = Theme.builtIns[1] // Classic colours
+                var mine = Theme.originals[1] // Classic colours
                 mine.id = UUID()
                 mine.name = "My Look"
                 if let w = d.object(forKey: "ringWidth") as? Double { mine.ringWidth = w }
@@ -381,6 +526,18 @@ final class Profiles: ObservableObject {
                 themes.append(mine)
             }
         }
+        // Built-ins added in later versions show up once; ones the user deleted don't come back.
+        var offered = Set(d.stringArray(forKey: "offeredBuiltIns") ?? [])
+        if offered.isEmpty { offered = Set(timers.map { "timer:" + $0.name } + themes.map { "theme:" + $0.name }) }
+        for p in TimerPreset.builtIns where !offered.contains("timer:" + p.name) && !timers.contains(where: { $0.name == p.name }) {
+            timers.append(p)
+        }
+        for t in Theme.builtIns where !offered.contains("theme:" + t.name) && !themes.contains(where: { $0.name == t.name }) {
+            themes.append(t)
+        }
+        offered.formUnion(TimerPreset.builtIns.map { "timer:" + $0.name } + Theme.builtIns.map { "theme:" + $0.name })
+        d.set(offered.sorted(), forKey: "offeredBuiltIns")
+
         for k in ["workMinutes", "shortBreakMinutes", "longBreakMinutes", "longBreakEvery", "ringWidth", "ringGlow", "tabBackground"] {
             d.removeObject(forKey: k)
         }

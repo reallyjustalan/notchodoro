@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 0.4,
+      "edges" : "steady",
+      "fade_in" : 45,
+      "pulse_every" : 1.4,
+      "ring_ease" : 60,
+      "sound" : "soft"
+    },
+    "focus_end" : {
+      "brightness" : 0.4,
+      "edges" : "steady",
+      "fade_in" : 45,
+      "pulse_every" : 1.4,
+      "ring_ease" : 60,
+      "sound" : "soft"
+    }
+  },
+  "author" : "Palette: Nord",
+  "card" : {
+    "background" : "frosted"
+  },
+  "colors" : {
+    "finished" : "#A3BE8C",
+    "focus" : "#BF616A",
+    "idle" : "#7B88A1",
+    "long_break" : "#5E81AC",
+    "overtime" : "#B48EAD",
+    "short_break" : "#88C0D0"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.7
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Nord",
+  "ring" : {
+    "glow" : 4,
+    "thickness" : 4,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}

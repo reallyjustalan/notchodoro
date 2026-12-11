@@ -1,0 +1,44 @@
+{
+  "alerts" : {
+    "break_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    },
+    "focus_end" : {
+      "brightness" : 1,
+      "edges" : "brief",
+      "fade_in" : 0.6,
+      "pulse_every" : 1.4,
+      "ring_ease" : 0,
+      "sound" : "default"
+    }
+  },
+  "author" : "Palette: Kanagawa",
+  "card" : {
+    "background" : "glass"
+  },
+  "colors" : {
+    "finished" : "#98BB6C",
+    "focus" : "#E82424",
+    "idle" : "#727169",
+    "long_break" : "#7E9CD8",
+    "overtime" : "#957FB8",
+    "short_break" : "#7FB4CA"
+  },
+  "edge_glow" : {
+    "size" : 1,
+    "strength" : 0.9
+  },
+  "format" : "notchodoro-theme",
+  "name" : "Kanagawa",
+  "ring" : {
+    "glow" : 6,
+    "thickness" : 5,
+    "track_opacity" : 0.55
+  },
+  "version" : 1
+}
