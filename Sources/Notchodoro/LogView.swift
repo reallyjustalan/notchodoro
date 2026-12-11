@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Settings → Log: every logged session as a card, grouped by day, with delete + undo.
-// Styled after the Liquid Glass look (rounded glass cards, tinted surfaces, capsule chips);
-// real glass on macOS 26+, tinted cards before that.
+// Settings → Log: big colourful summary squares + a 4-week heatmap on top; the sessions themselves
+// are plain rows below (delete on hover / right-click, with undo). Liquid Glass styling on macOS 26+.
 
 /// View state for the Log tab (ObservableObject: the CLT toolchain has no SwiftUI macro plugins, so no @State).
 @MainActor
@@ -63,6 +62,27 @@ final class LogModel: ObservableObject {
     }
     var completedFocus: Int { entries.filter { $0.type == Phase.work.rawValue && $0.outcome == "completed" }.count }
 
+    /// Focus seconds per local day key.
+    var focusByDay: [String: Int] {
+        var out: [String: Int] = [:]
+        for e in entries where e.type == Phase.work.rawValue { out[e.date, default: 0] += e.actualSec }
+        return out
+    }
+
+    /// Days in a row (ending today, or yesterday if today has none yet) with a completed focus session.
+    var streak: Int {
+        let done = Set(entries.filter { $0.type == Phase.work.rawValue && $0.outcome == "completed" }.map(\.date))
+        let cal = Calendar.current
+        var day = Date()
+        if !done.contains(Self.dayKey(day)) { day = cal.date(byAdding: .day, value: -1, to: day)! }
+        var n = 0
+        while done.contains(Self.dayKey(day)) {
+            n += 1
+            day = cal.date(byAdding: .day, value: -1, to: day)!
+        }
+        return n
+    }
+
     static func dayKey(_ d: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -80,6 +100,7 @@ struct LogPane: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     summary
+                    heatmap
                     if model.entries.isEmpty {
                         empty
                     } else {
@@ -97,14 +118,84 @@ struct LogPane: View {
 
     private var theme: Theme { store.theme }
 
-    // MARK: Summary tiles
+    // MARK: Summary: big colourful squares
 
     private var summary: some View {
-        HStack(spacing: 10) {
-            StatTile(title: "Today", value: Fmt.duration(model.todayFocus), symbol: "sun.max.fill", tint: Color(nsColor: theme.focus.nsColor))
-            StatTile(title: "This week", value: Fmt.duration(model.weekFocus), symbol: "calendar", tint: Color(nsColor: theme.longBreak.nsColor))
-            StatTile(title: "Sessions done", value: "\(model.completedFocus)", symbol: "checkmark.seal.fill", tint: Color(nsColor: theme.done.nsColor))
+        HStack(spacing: 12) {
+            SummarySquare(title: "Today", value: Fmt.duration(model.todayFocus), symbol: "sun.max.fill",
+                          tint: Color(nsColor: theme.focus.nsColor))
+            SummarySquare(title: "This week", value: Fmt.duration(model.weekFocus), symbol: "calendar",
+                          tint: Color(nsColor: theme.longBreak.nsColor))
+            SummarySquare(title: model.streak == 1 ? "Day streak" : "Days streak", value: "\(model.streak)", symbol: "flame.fill",
+                          tint: Color(nsColor: theme.overtime.nsColor))
+            SummarySquare(title: "Sessions done", value: "\(model.completedFocus)", symbol: "checkmark.seal.fill",
+                          tint: Color(nsColor: theme.done.nsColor))
         }
+    }
+
+    /// Last 4 weeks, one square per day; the more focus, the stronger the colour.
+    private var heatmap: some View {
+        let cal = Calendar.current
+        let thisWeek = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        let start = cal.date(byAdding: .day, value: -21, to: thisWeek)!
+        let byDay = model.focusByDay
+        let tint = Color(nsColor: theme.focus.nsColor)
+        let symbols = cal.veryShortStandaloneWeekdaySymbols
+        let firstWeekday = cal.firstWeekday - 1
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Last 4 weeks").font(.headline)
+                Spacer()
+                HStack(spacing: 3) {
+                    Text("Less").font(.caption2).foregroundStyle(.secondary)
+                    ForEach(0..<5) { level in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Self.shade(level, tint)).frame(width: 10, height: 10)
+                    }
+                    Text("More").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                GridRow {
+                    ForEach(0..<7, id: \.self) { i in
+                        Text(symbols[(i + firstWeekday) % 7]).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    }
+                }
+                ForEach(0..<4, id: \.self) { week in
+                    GridRow {
+                        ForEach(0..<7, id: \.self) { dow in
+                            let day = cal.date(byAdding: .day, value: week * 7 + dow, to: start)!
+                            let key = LogModel.dayKey(day)
+                            let secs = byDay[key] ?? 0
+                            let future = day > Date()
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(future ? Color.clear : Self.shade(Self.level(secs), tint))
+                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(cal.isDateInToday(day) ? tint : Color.primary.opacity(future ? 0.08 : 0),
+                                                  lineWidth: cal.isDateInToday(day) ? 2 : 1))
+                                .frame(height: 26)
+                                .help(future ? "" : "\(Fmt.dayTitle(key)) · \(secs > 0 ? Fmt.duration(secs) : "no focus")")
+                        }
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.primary.opacity(0.04)))
+    }
+
+    /// 0 = none, then <25m, <1h, <2h, 2h+.
+    private static func level(_ secs: Int) -> Int {
+        switch secs {
+        case 0: return 0
+        case ..<1500: return 1
+        case ..<3600: return 2
+        case ..<7200: return 3
+        default: return 4
+        }
+    }
+
+    private static func shade(_ level: Int, _ tint: Color) -> Color {
+        level == 0 ? Color.primary.opacity(0.07) : tint.opacity([0, 0.3, 0.55, 0.8, 1][level])
     }
 
     private var empty: some View {
@@ -116,33 +207,36 @@ struct LogPane: View {
         .padding(.vertical, 40)
     }
 
-    // MARK: Days
+    // MARK: Sessions: plain, deletable rows
 
     private func daySection(_ day: String, _ items: [SessionLog.Entry]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(Fmt.dayTitle(day)).font(.title3.weight(.semibold))
+                Text(Fmt.dayTitle(day)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 let focus = model.focusSeconds(items)
                 if focus > 0 {
-                    Text("\(Fmt.duration(focus)) focus").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(Fmt.duration(focus)) focus").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
-            .padding(.horizontal, 4)
-            ForEach(items) { e in
-                SessionCard(entry: e, theme: theme, hovered: model.hovered == e.id,
-                            onDelete: { model.delete(e) })
-                    .onHover { inside in
-                        if inside { model.hovered = e.id } else if model.hovered == e.id { model.hovered = nil }
-                    }
-                    .contextMenu {
-                        Button("Delete Session", role: .destructive) { model.delete(e) }
-                        Button("Copy Session ID") {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(e.id, forType: .string)
+            .padding(.horizontal, 6)
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, e in
+                    if i > 0 { Divider().padding(.leading, 30) }
+                    SessionRow(entry: e, theme: theme, hovered: model.hovered == e.id, onDelete: { model.delete(e) })
+                        .onHover { inside in
+                            if inside { model.hovered = e.id } else if model.hovered == e.id { model.hovered = nil }
                         }
-                    }
+                        .contextMenu {
+                            Button("Delete Session", role: .destructive) { model.delete(e) }
+                            Button("Copy Session ID") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(e.id, forType: .string)
+                            }
+                        }
+                }
             }
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.04)))
         }
     }
 
@@ -206,168 +300,88 @@ struct LogPane: View {
 
 // MARK: - Pieces
 
-private struct StatTile: View {
+/// A big colourful summary square.
+private struct SummarySquare: View {
     let title: String
     let value: String
     let symbol: String
     let tint: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(tint.gradient))
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
-            Text(title).font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(.white.opacity(0.9)))
+            Spacer(minLength: 8)
+            Text(value).font(.system(size: 26, weight: .bold, design: .rounded)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(title).font(.callout.weight(.medium)).opacity(0.85)
         }
+        .foregroundStyle(.white)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .aspectRatio(1, contentMode: .fit)
         .padding(14)
-        .glassCard(cornerRadius: 20, tint: tint)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(LinearGradient(colors: [tint, tint.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+        .glassCard(cornerRadius: 24, tint: tint)
+        .shadow(color: tint.opacity(0.35), radius: 10, y: 4)
     }
 }
 
-private struct SessionCard: View {
+/// One session: deliberately plain. A small colour dot is the only accent.
+private struct SessionRow: View {
     let entry: SessionLog.Entry
     let theme: Theme
     let hovered: Bool
     let onDelete: () -> Void
 
     private var phase: Phase { Phase(rawValue: entry.type) ?? .work }
-    private var tint: Color { Color(nsColor: theme.color(phase)) }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.gradient))
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(phase.title).font(.headline)
-                    Chip(text: outcomeTitle, symbol: outcomeSymbol, tint: outcomeTint)
-                    if !entry.timerPreset.isEmpty {
-                        Chip(text: entry.timerPreset, symbol: "timer", tint: .secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                HStack(spacing: 8) {
-                    Text(timeRange).foregroundStyle(.secondary)
-                    Text(Fmt.duration(entry.actualSec, seconds: true)).fontWeight(.medium)
-                    if entry.overtimeSec > 0 {
-                        Text("+\(Fmt.duration(entry.overtimeSec, seconds: true))")
-                            .foregroundStyle(Color(nsColor: theme.overtimeColor(phase)))
-                    }
-                    Text("of \(Fmt.duration(entry.plannedSec))").foregroundStyle(.tertiary)
-                }
-                .font(.callout)
-                .monospacedDigit()
-                ProgressStrip(entry: entry, theme: theme, phase: phase)
+        HStack(spacing: 10) {
+            Circle().fill(Color(nsColor: theme.color(phase))).frame(width: 8, height: 8)
+            Text(phase.title).frame(width: 84, alignment: .leading)
+            Text(timeRange).foregroundStyle(.secondary).frame(width: 130, alignment: .leading)
+            Text(duration).frame(width: 110, alignment: .leading)
+            Text(outcome).foregroundStyle(.secondary)
+            Spacer()
+            if !entry.timerPreset.isEmpty {
+                Text(entry.timerPreset).font(.caption).foregroundStyle(.tertiary)
             }
-
-            Button(action: onDelete) {
-                Image(systemName: "trash")
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(Color.red.opacity(hovered ? 0.15 : 0)))
-                    .foregroundStyle(hovered ? Color.red : Color.clear)
-            }
-            .buttonStyle(.plain)
-            .help("Delete session")
-            .disabled(!hovered)
+            Button(action: onDelete) { Image(systemName: "trash") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(hovered ? Color.red : Color.secondary.opacity(0.35))
+                .help("Delete session")
         }
-        .padding(12)
-        .glassCard(cornerRadius: 18, tint: tint)
-    }
-
-    private var symbol: String {
-        switch phase {
-        case .work: return "brain.head.profile"
-        case .shortBreak: return "cup.and.saucer.fill"
-        case .longBreak: return "sun.max.fill"
-        case .idle: return "circle"
-        }
-    }
-
-    private var outcomeTitle: String {
-        switch entry.outcome {
-        case "completed": return "Completed"
-        case "stopped_early": return "Stopped early"
-        case "app_quit": return "App quit"
-        default: return entry.outcome
-        }
-    }
-
-    private var outcomeSymbol: String {
-        switch entry.outcome {
-        case "completed": return "checkmark"
-        case "stopped_early": return "stop.fill"
-        default: return "power"
-        }
-    }
-
-    private var outcomeTint: Color {
-        switch entry.outcome {
-        case "completed": return Color(nsColor: theme.done.nsColor)
-        case "stopped_early": return .orange
-        default: return .secondary
-        }
+        .font(.callout)
+        .monospacedDigit()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .background(hovered ? Color.primary.opacity(0.04) : .clear)
     }
 
     private var timeRange: String {
         guard let s = entry.start, let e = entry.end else { return "" }
         return "\(Fmt.time.string(from: s)) – \(Fmt.time.string(from: e))"
     }
-}
 
-/// Planned length as the track; actual time filled in the phase colours, overtime past the end in the overtime colour.
-private struct ProgressStrip: View {
-    let entry: SessionLog.Entry
-    let theme: Theme
-    let phase: Phase
-
-    var body: some View {
-        GeometryReader { geo in
-            let planned = max(1, Double(entry.plannedSec))
-            let total = max(planned, Double(entry.actualSec))
-            let w = geo.size.width
-            let inTime = min(Double(entry.actualSec), planned) / total * w
-            let over = max(0, Double(entry.actualSec) - planned) / total * w
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color(nsColor: theme.color(phase)).opacity(0.18))
-                    .frame(width: planned / total * w)
-                HStack(spacing: 0) {
-                    Rectangle().fill(LinearGradient(
-                        colors: [Color(nsColor: theme.color(phase)),
-                                 Color(nsColor: theme.progressColor(phase, min(1, Double(entry.actualSec) / planned)))],
-                        startPoint: .leading, endPoint: .trailing))
-                        .frame(width: inTime)
-                    Rectangle().fill(Color(nsColor: theme.overtimeColor(phase))).frame(width: over)
-                }
-                .clipShape(Capsule())
-            }
-        }
-        .frame(height: 6)
+    private var duration: String {
+        let base = Fmt.duration(entry.actualSec, seconds: true)
+        return entry.overtimeSec > 0 ? "\(base) (+\(Fmt.duration(entry.overtimeSec)))" : base
     }
-}
 
-private struct Chip: View {
-    let text: String
-    let symbol: String
-    let tint: Color
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 8, weight: .bold))
-            Text(text).font(.caption2.weight(.semibold))
+    private var outcome: String {
+        switch entry.outcome {
+        case "completed": return "Completed"
+        case "stopped_early": return "Stopped early"
+        case "app_quit": return "App quit"
+        default: return entry.outcome
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .foregroundStyle(tint)
-        .background(Capsule().fill(tint.opacity(0.15)))
     }
 }
 

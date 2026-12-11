@@ -22,11 +22,11 @@
     "background" : "glass"
   },
   "colors" : {
-    "finished" : "#F6C177",
-    "focus" : "#EB6F92",
+    "finished" : "#EBBCBA",
+    "focus" : "#C4A7E7",
     "idle" : "#6E6A86",
     "long_break" : "#31748F",
-    "overtime" : "#C4A7E7",
+    "overtime" : "#EB6F92",
     "short_break" : "#9CCFD8"
   },
   "edge_glow" : {
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Rosé Pine",
   "ring" : {
+    "blend" : "direct",
     "glow" : 8,
     "thickness" : 4,
     "track_opacity" : 0.55

@@ -6,11 +6,12 @@ A tiny macOS menu bar pomodoro timer that draws a progress line around the MacBo
 - **Nothing auto-advances**: when a timer ends it keeps counting overtime (`+01:23`) until you click the next step. Ending early needs a confirm.
 - **Settings** (Menu → Settings…, ⌘,):
   - **Timers**: focus and break lengths. Built-ins: Classic 25·5·15, Deep Work 50·10·30, Sprint 15·3·10.
-  - **Themes**: colours, ring and alerts. Built-ins: Bold (default), Classic, Minimal, Neon, Ocean, plus classic
-    palettes: Catppuccin Mocha & Latte, Kanagawa, Tokyo Night, Dracula, Nord, Gruvbox, Solarized, Rosé Pine, Monokai, One Dark.
+  - **Themes**: colours, ring and alerts. Built-ins: Classic (default), Bold, Minimal, Neon, Ocean, plus classic
+    palettes, each using its own signature colours: Catppuccin Mocha & Latte, Kanagawa, Tokyo Night, Dracula, Nord, Gruvbox, Solarized, Rosé Pine, Monokai, One Dark.
     Changes preview live on the real ring / screen edges. Less common options sit under *More options*.
   - **General**: sound, ring shape (around the notch / along the top edge), notch card, login.
-  - **Log**: every session as a card, grouped by day, with today / this week totals. Hover a card to delete it (Undo for a few seconds).
+  - **Log**: summary squares (today, this week, streak, sessions done), a 4-week heatmap, and a plain list of
+    sessions; delete one from its trash button or right-click (Undo for a few seconds).
 
   Timers and themes are independent; switch either from the menu (**Timer ▸**, **Theme ▸**).
 - **Alerts** (per theme, separately for when focus ends and when a break ends). Each is explicit:
@@ -108,7 +109,7 @@ Sources/Notchodoro/
   SettingsWindow.swift    Settings window (SwiftUI): Timers, Themes, General, Log
   Profiles.swift          timer presets + themes (built-ins, storage, migration)
   SessionLog.swift        CSV log v2: writing, reading, deleting / restoring, v1 migration
-  LogView.swift           Settings → Log: session cards, totals, delete + undo
+  LogView.swift           Settings → Log: summary squares, heatmap, session list, delete + undo
   Settings.swift          UserDefaults-backed preferences
   Sound.swift             end-of-session chime
 ```

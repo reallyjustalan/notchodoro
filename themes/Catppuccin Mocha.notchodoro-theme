@@ -22,11 +22,11 @@
     "background" : "glass"
   },
   "colors" : {
-    "finished" : "#A6E3A1",
-    "focus" : "#F38BA8",
+    "finished" : "#F5C2E7",
+    "focus" : "#CBA6F7",
     "idle" : "#6C7086",
     "long_break" : "#B4BEFE",
-    "overtime" : "#CBA6F7",
+    "overtime" : "#FAB387",
     "short_break" : "#89DCEB"
   },
   "edge_glow" : {
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Catppuccin Mocha",
   "ring" : {
+    "blend" : "direct",
     "glow" : 10,
     "thickness" : 4,
     "track_opacity" : 0.55

@@ -22,11 +22,11 @@
     "background" : "clear"
   },
   "colors" : {
-    "finished" : "#9ECE6A",
-    "focus" : "#F7768E",
+    "finished" : "#BB9AF7",
+    "focus" : "#7AA2F7",
     "idle" : "#565F89",
-    "long_break" : "#7AA2F7",
-    "overtime" : "#BB9AF7",
+    "long_break" : "#73DACA",
+    "overtime" : "#FF9E64",
     "short_break" : "#7DCFFF"
   },
   "edge_glow" : {
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Tokyo Night",
   "ring" : {
+    "blend" : "direct",
     "glow" : 12,
     "thickness" : 4,
     "track_opacity" : 0.55

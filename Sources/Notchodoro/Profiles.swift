@@ -198,6 +198,14 @@ enum AlertStyle: String, CaseIterable, Identifiable {
 
 // MARK: - Themes
 
+/// How the ring's colour travels from the phase colour to "finished".
+enum RingBlend: String, Codable, CaseIterable, Identifiable {
+    case hue     // around the colour wheel (red → orange → yellow → green)
+    case direct  // straight between the two colours (stays within a palette)
+    var id: String { rawValue }
+    var title: String { self == .hue ? "Rainbow" : "Direct" }
+}
+
 /// A theme: how Notchodoro looks and alerts. Never affects timing.
 /// Its JSON form is also the shareable `.notchodoro-theme` file format (see themes/README.md).
 struct Theme: Identifiable, Hashable {
@@ -215,6 +223,7 @@ struct Theme: Identifiable, Hashable {
     var ringWidth: Double     // 1–12 pt
     var glow: Double          // 0–24 pt
     var trackOpacity = 0.55   // unfilled part of the ring, 0–1
+    var blend = RingBlend.hue
     // Alerts
     var focusAlert: AlertConfig
     var breakAlert: AlertConfig
@@ -237,7 +246,12 @@ struct Theme: Identifiable, Hashable {
     /// Shifts from the phase colour to `done` as the ring fills (shortest way round the colour wheel).
     func progressColor(_ phase: Phase, _ progress: Double) -> NSColor {
         guard phase != .idle else { return idle.nsColor }
-        return Self.blend(color(phase), done.nsColor, CGFloat(min(max(progress, 0), 1)))
+        return mix(color(phase), done.nsColor, CGFloat(min(max(progress, 0), 1)))
+    }
+
+    /// Blends two colours the way this theme wants (rainbow or direct).
+    func mix(_ a: NSColor, _ b: NSColor, _ t: CGFloat) -> NSColor {
+        blend == .hue ? Self.blend(a, b, t) : Self.oklabMix(a, b, t)
     }
 
     /// Colour once the planned time has passed: focus → `overtime`, breaks stay at `done`.
@@ -249,7 +263,7 @@ struct Theme: Identifiable, Hashable {
     func overtimeColor(_ phase: Phase, after elapsed: TimeInterval) -> NSColor {
         let ease = alert(for: phase).ringEase
         guard ease > 0 else { return overtimeColor(phase) }
-        return Self.blend(done.nsColor, overtimeColor(phase), CGFloat(min(1, max(0, elapsed / ease))))
+        return mix(done.nsColor, overtimeColor(phase), CGFloat(min(1, max(0, elapsed / ease))))
     }
 
     func clamped() -> Theme {
@@ -284,21 +298,46 @@ struct Theme: Identifiable, Hashable {
                        alpha: 1)
     }
 
+    /// Perceptual (OKLab) blend: a straight line between two colours without detouring through other hues.
+    static func oklabMix(_ a: NSColor, _ b: NSColor, _ t: CGFloat) -> NSColor {
+        func lin(_ c: CGFloat) -> CGFloat { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        func gam(_ c: CGFloat) -> CGFloat { c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055 }
+        func lab(_ c: NSColor) -> (CGFloat, CGFloat, CGFloat) {
+            let s = c.usingColorSpace(.sRGB) ?? c
+            let r = lin(s.redComponent), g = lin(s.greenComponent), b = lin(s.blueComponent)
+            let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+            let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+            let q = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+            return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * q,
+                    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * q,
+                    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * q)
+        }
+        let x = lab(a), y = lab(b)
+        let L = x.0 + (y.0 - x.0) * t, A = x.1 + (y.1 - x.1) * t, B = x.2 + (y.2 - x.2) * t
+        let l = pow(L + 0.3963377774 * A + 0.2158037573 * B, 3)
+        let m = pow(L - 0.1055613458 * A - 0.0638541728 * B, 3)
+        let q = pow(L - 0.0894841775 * A - 1.2914855480 * B, 3)
+        let clamp: (CGFloat) -> CGFloat = { min(1, max(0, $0)) }
+        return NSColor(srgbRed: clamp(gam(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q)),
+                       green: clamp(gam(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q)),
+                       blue: clamp(gam(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * q)), alpha: 1)
+    }
+
     /// Compact constructor for the built-ins: colours in order focus, short break, long break, finished, overtime, idle.
     private static func make(_ name: String, _ author: String, _ c: [String], width: Double = 4, glow: Double = 8,
-                             track: Double = 0.55, focus: AlertStyle = .standard, breaks: AlertStyle = .standard,
+                             track: Double = 0.55, blend: RingBlend = .hue, focus: AlertStyle = .standard, breaks: AlertStyle = .standard,
                              edgeSize: Double = 1, edgeStrength: Double = 0.9, card: String = "clear") -> Theme {
         Theme(name: name, author: author, focus: HexColor(c[0]), shortBreak: HexColor(c[1]), longBreak: HexColor(c[2]),
               done: HexColor(c[3]), overtime: HexColor(c[4]), idle: HexColor(c[5]), ringWidth: width, glow: glow,
-              trackOpacity: track, focusAlert: focus.config, breakAlert: breaks.config, edgeSize: edgeSize,
+              trackOpacity: track, blend: blend, focusAlert: focus.config, breakAlert: breaks.config, edgeSize: edgeSize,
               edgeStrength: edgeStrength, tabBackground: card)
     }
 
-    /// Notchodoro's own themes.
+    /// Notchodoro's own themes. Classic (the original look) comes first and is the default.
     static let originals: [Theme] = [
+        make("Classic", "", ["#FF5440", "#38C3FF", "#5647FF", "#33FF54", "#DB4DFF", "#9E9E9E"]),
         make("Bold", "", ["#FF4A3D", "#38C3FF", "#5C5CFF", "#2EE66B", "#B65CFF", "#A0A0A0"],
              width: 6, glow: 12, focus: .maximal, breaks: .maximal),
-        make("Classic", "", ["#FF5440", "#38C3FF", "#5647FF", "#33FF54", "#DB4DFF", "#9E9E9E"]),
         make("Minimal", "", ["#E6E6E6", "#A8C8E0", "#B0B0D8", "#8FD9A8", "#C9A6FF", "#808080"],
              width: 2, glow: 0, track: 0.35, focus: .minimal, breaks: .minimal, card: "frosted"),
         make("Neon", "", ["#FF2BD6", "#00E5FF", "#7A5CFF", "#39FF14", "#FFE600", "#8A8AA0"],
@@ -307,29 +346,38 @@ struct Theme: Identifiable, Hashable {
              focus: .gentle, breaks: .standard, edgeStrength: 0.7, card: "glass"),
     ]
 
-    /// Long-standing editor/terminal palettes, mapped onto the ring's roles.
+    /// Long-standing editor/terminal palettes, using each palette's own signature colours
+    /// (no forced red → green; colours blend directly so they stay within the palette).
+    /// Order: focus, short break, long break, finished, overtime, idle.
     static let classics: [Theme] = [
-        make("Catppuccin Mocha", "Palette: Catppuccin", ["#F38BA8", "#89DCEB", "#B4BEFE", "#A6E3A1", "#CBA6F7", "#6C7086"],
-             glow: 10, card: "glass"),
-        make("Catppuccin Latte", "Palette: Catppuccin", ["#D20F39", "#04A5E5", "#7287FD", "#40A02B", "#8839EF", "#9CA0B0"],
-             glow: 6, card: "frosted"),
-        make("Kanagawa", "Palette: Kanagawa",
-             ["#E82424", "#7FB4CA", "#7E9CD8", "#98BB6C", "#957FB8", "#727169"], width: 5, glow: 6, card: "glass"),
-        make("Tokyo Night", "Palette: Tokyo Night", ["#F7768E", "#7DCFFF", "#7AA2F7", "#9ECE6A", "#BB9AF7", "#565F89"],
-             glow: 12, focus: .maximal),
-        make("Dracula", "Palette: Dracula", ["#FF5555", "#8BE9FD", "#BD93F9", "#50FA7B", "#FF79C6", "#6272A4"],
-             width: 5, glow: 12, focus: .maximal, breaks: .maximal),
-        make("Nord", "Palette: Nord", ["#BF616A", "#88C0D0", "#5E81AC", "#A3BE8C", "#B48EAD", "#7B88A1"],
-             glow: 4, focus: .gentle, breaks: .gentle, edgeStrength: 0.7, card: "frosted"),
-        make("Gruvbox", "Palette: Gruvbox", ["#FB4934", "#8EC07C", "#83A598", "#B8BB26", "#D3869B", "#928374"], width: 5, glow: 6),
-        make("Solarized", "Palette: Solarized", ["#DC322F", "#2AA198", "#268BD2", "#859900", "#6C71C4", "#839496"],
-             width: 3, glow: 4),
-        make("Rosé Pine", "Palette: Rosé Pine", ["#EB6F92", "#9CCFD8", "#31748F", "#F6C177", "#C4A7E7", "#6E6A86"],
-             glow: 8, focus: .gentle, breaks: .standard, card: "glass"),
-        make("Monokai", "Palette: Monokai", ["#F92672", "#66D9EF", "#AE81FF", "#A6E22E", "#FD971F", "#75715E"], width: 5, glow: 10),
-        make("One Dark", "Palette: One Dark", ["#E06C75", "#56B6C2", "#61AFEF", "#98C379", "#C678DD", "#5C6370"]),
+        make("Catppuccin Mocha", "Palette: Catppuccin",  // mauve → pink; peach overtime
+             ["#CBA6F7", "#89DCEB", "#B4BEFE", "#F5C2E7", "#FAB387", "#6C7086"], glow: 10, blend: .direct, card: "glass"),
+        make("Catppuccin Latte", "Palette: Catppuccin",  // mauve → pink; peach overtime
+             ["#8839EF", "#209FB5", "#7287FD", "#EA76CB", "#FE640B", "#9CA0B0"], glow: 6, blend: .direct, card: "frosted"),
+        make("Kanagawa", "Palette: Kanagawa",            // crystal blue → carp yellow; samurai red overtime
+             ["#7E9CD8", "#7AA89F", "#957FB8", "#E6C384", "#E82424", "#727169"], width: 5, glow: 6, blend: .direct, card: "glass"),
+        make("Tokyo Night", "Palette: Tokyo Night",      // blue → magenta; orange overtime
+             ["#7AA2F7", "#7DCFFF", "#73DACA", "#BB9AF7", "#FF9E64", "#565F89"], glow: 12, blend: .direct, focus: .maximal),
+        make("Dracula", "Palette: Dracula",              // purple → pink; red overtime
+             ["#BD93F9", "#8BE9FD", "#50FA7B", "#FF79C6", "#FF5555", "#6272A4"], width: 5, glow: 12, blend: .direct,
+             focus: .maximal, breaks: .maximal),
+        make("Nord", "Palette: Nord",                    // frost blues; aurora orange overtime
+             ["#5E81AC", "#8FBCBB", "#81A1C1", "#88C0D0", "#D08770", "#616E88"], glow: 4, blend: .direct,
+             focus: .gentle, breaks: .gentle, edgeStrength: 0.7, card: "frosted"),
+        make("Gruvbox", "Palette: Gruvbox",              // orange → yellow; red overtime
+             ["#FE8019", "#8EC07C", "#83A598", "#FABD2F", "#FB4934", "#928374"], width: 5, glow: 6, blend: .direct),
+        make("Solarized", "Palette: Solarized",          // blue → cyan; magenta overtime
+             ["#268BD2", "#6C71C4", "#859900", "#2AA198", "#D33682", "#657B83"], width: 3, glow: 4, blend: .direct),
+        make("Rosé Pine", "Palette: Rosé Pine",          // iris → rose; love overtime (no green in this palette)
+             ["#C4A7E7", "#9CCFD8", "#31748F", "#EBBCBA", "#EB6F92", "#6E6A86"], glow: 8, blend: .direct,
+             focus: .gentle, breaks: .standard, card: "glass"),
+        make("Monokai", "Palette: Monokai",              // yellow → green; pink overtime
+             ["#E6DB74", "#66D9EF", "#AE81FF", "#A6E22E", "#F92672", "#75715E"], width: 5, glow: 10, blend: .direct),
+        make("One Dark", "Palette: One Dark",            // blue → purple; red overtime
+             ["#61AFEF", "#56B6C2", "#98C379", "#C678DD", "#E06C75", "#5C6370"], blend: .direct),
     ]
 
+    static let classic = originals[0]
     static let builtIns = originals + classics
 }
 
@@ -340,7 +388,7 @@ struct Theme: Identifiable, Hashable {
 //   "name": "Neon", "author": "you",
 //   "colors": { "focus": "#FF2BD6", "short_break": "#00E5FF", "long_break": "#7A5CFF",
 //               "finished": "#39FF14", "overtime": "#FFE600", "idle": "#8A8AA0" },
-//   "ring":   { "thickness": 5, "glow": 16, "track_opacity": 0.55 },
+//   "ring":   { "thickness": 5, "glow": 16, "track_opacity": 0.55, "blend": "hue" },
 //   "alerts": { "focus_end": { "ring_ease": 0, "edges": "steady", "fade_in": 0.8, "brightness": 0.7,
 //                              "pulse_every": 1.4, "sound": "default" },
 //               "break_end": "flashing" },          // a preset name works too
@@ -365,13 +413,13 @@ extension Theme: Codable {
         case focus, shortBreak, longBreak, done, overtime, idle, ringWidth, glow, tabBackground, alert
     }
     private enum C: String, CodingKey { case focus, shortBreak = "short_break", longBreak = "long_break", finished, overtime, idle }
-    private enum R: String, CodingKey { case thickness, glow, trackOpacity = "track_opacity" }
+    private enum R: String, CodingKey { case thickness, glow, trackOpacity = "track_opacity", blend }
     private enum A: String, CodingKey { case focusEnd = "focus_end", breakEnd = "break_end" }
     private enum E: String, CodingKey { case size, strength }
     private enum Card: String, CodingKey { case background }
 
     init(from decoder: Decoder) throws {
-        var t = Theme.originals[1] // Classic supplies anything missing
+        var t = Theme.classic // Classic supplies anything missing
         let k = try decoder.container(keyedBy: K.self)
         func hex<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> HexColor? {
             (try? c.decodeIfPresent(String.self, forKey: key)).flatMap(HexColor.parse)
@@ -412,6 +460,7 @@ extension Theme: Codable {
             t.ringWidth = num(r, .thickness) ?? t.ringWidth
             t.glow = num(r, .glow) ?? t.glow
             t.trackOpacity = num(r, .trackOpacity) ?? t.trackOpacity
+            t.blend = (try? r.decodeIfPresent(String.self, forKey: .blend)).flatMap { RingBlend(rawValue: $0.lowercased()) } ?? t.blend
         }
         if let a = try? k.nestedContainer(keyedBy: A.self, forKey: .alerts) {
             t.focusAlert = (try? a.decodeIfPresent(AlertConfig.self, forKey: .focusEnd)) ?? t.focusAlert
@@ -445,6 +494,7 @@ extension Theme: Codable {
         try r.encode(ringWidth, forKey: .thickness)
         try r.encode(glow, forKey: .glow)
         try r.encode(trackOpacity, forKey: .trackOpacity)
+        try r.encode(blend.rawValue, forKey: .blend)
         var a = k.nestedContainer(keyedBy: A.self, forKey: .alerts)
         try a.encode(focusAlert, forKey: .focusEnd)
         try a.encode(breakAlert, forKey: .breakEnd)
@@ -514,10 +564,10 @@ final class Profiles: ObservableObject {
         }
         if themes.isEmpty {
             themes = Theme.builtIns
-            activeTheme = themes[0].id // Bold: strongly visible by default
+            activeTheme = Theme.classic.id // Classic: the original look
             // Migrate pre-profile look settings into "My Look" (available, not selected).
             if d.object(forKey: "ringWidth") != nil || d.object(forKey: "ringGlow") != nil || d.object(forKey: "tabBackground") != nil {
-                var mine = Theme.originals[1] // Classic colours
+                var mine = Theme.classic // Classic colours
                 mine.id = UUID()
                 mine.name = "My Look"
                 if let w = d.object(forKey: "ringWidth") as? Double { mine.ringWidth = w }

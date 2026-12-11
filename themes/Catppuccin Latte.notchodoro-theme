@@ -22,12 +22,12 @@
     "background" : "frosted"
   },
   "colors" : {
-    "finished" : "#40A02B",
-    "focus" : "#D20F39",
+    "finished" : "#EA76CB",
+    "focus" : "#8839EF",
     "idle" : "#9CA0B0",
     "long_break" : "#7287FD",
-    "overtime" : "#8839EF",
-    "short_break" : "#04A5E5"
+    "overtime" : "#FE640B",
+    "short_break" : "#209FB5"
   },
   "edge_glow" : {
     "size" : 1,
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Catppuccin Latte",
   "ring" : {
+    "blend" : "direct",
     "glow" : 6,
     "thickness" : 4,
     "track_opacity" : 0.55

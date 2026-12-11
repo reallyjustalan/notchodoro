@@ -22,12 +22,12 @@
     "background" : "glass"
   },
   "colors" : {
-    "finished" : "#98BB6C",
-    "focus" : "#E82424",
+    "finished" : "#E6C384",
+    "focus" : "#7E9CD8",
     "idle" : "#727169",
-    "long_break" : "#7E9CD8",
-    "overtime" : "#957FB8",
-    "short_break" : "#7FB4CA"
+    "long_break" : "#957FB8",
+    "overtime" : "#E82424",
+    "short_break" : "#7AA89F"
   },
   "edge_glow" : {
     "size" : 1,
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Kanagawa",
   "ring" : {
+    "blend" : "direct",
     "glow" : 6,
     "thickness" : 5,
     "track_opacity" : 0.55

@@ -22,11 +22,11 @@
     "background" : "clear"
   },
   "colors" : {
-    "finished" : "#50FA7B",
-    "focus" : "#FF5555",
+    "finished" : "#FF79C6",
+    "focus" : "#BD93F9",
     "idle" : "#6272A4",
-    "long_break" : "#BD93F9",
-    "overtime" : "#FF79C6",
+    "long_break" : "#50FA7B",
+    "overtime" : "#FF5555",
     "short_break" : "#8BE9FD"
   },
   "edge_glow" : {
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Dracula",
   "ring" : {
+    "blend" : "direct",
     "glow" : 12,
     "thickness" : 5,
     "track_opacity" : 0.55

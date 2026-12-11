@@ -22,11 +22,11 @@
     "background" : "clear"
   },
   "colors" : {
-    "finished" : "#B8BB26",
-    "focus" : "#FB4934",
+    "finished" : "#FABD2F",
+    "focus" : "#FE8019",
     "idle" : "#928374",
     "long_break" : "#83A598",
-    "overtime" : "#D3869B",
+    "overtime" : "#FB4934",
     "short_break" : "#8EC07C"
   },
   "edge_glow" : {
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Gruvbox",
   "ring" : {
+    "blend" : "direct",
     "glow" : 6,
     "thickness" : 5,
     "track_opacity" : 0.55

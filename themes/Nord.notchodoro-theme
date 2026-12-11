@@ -22,12 +22,12 @@
     "background" : "frosted"
   },
   "colors" : {
-    "finished" : "#A3BE8C",
-    "focus" : "#BF616A",
-    "idle" : "#7B88A1",
-    "long_break" : "#5E81AC",
-    "overtime" : "#B48EAD",
-    "short_break" : "#88C0D0"
+    "finished" : "#88C0D0",
+    "focus" : "#5E81AC",
+    "idle" : "#616E88",
+    "long_break" : "#81A1C1",
+    "overtime" : "#D08770",
+    "short_break" : "#8FBCBB"
   },
   "edge_glow" : {
     "size" : 1,
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Nord",
   "ring" : {
+    "blend" : "direct",
     "glow" : 4,
     "thickness" : 4,
     "track_opacity" : 0.55

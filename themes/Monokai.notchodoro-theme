@@ -23,10 +23,10 @@
   },
   "colors" : {
     "finished" : "#A6E22E",
-    "focus" : "#F92672",
+    "focus" : "#E6DB74",
     "idle" : "#75715E",
     "long_break" : "#AE81FF",
-    "overtime" : "#FD971F",
+    "overtime" : "#F92672",
     "short_break" : "#66D9EF"
   },
   "edge_glow" : {
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Monokai",
   "ring" : {
+    "blend" : "direct",
     "glow" : 10,
     "thickness" : 5,
     "track_opacity" : 0.55

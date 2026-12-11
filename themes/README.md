@@ -22,7 +22,7 @@ The easiest way: in **Settings → Themes**, duplicate a theme (+), tweak it, th
     "overtime": "#FF3399",
     "idle": "#9E9E9E"
   },
-  "ring": { "thickness": 5, "glow": 10, "track_opacity": 0.55 },
+  "ring": { "thickness": 5, "glow": 10, "track_opacity": 0.55, "blend": "direct" },
   "alerts": {
     "focus_end": { "ring_ease": 0, "edges": "steady", "fade_in": 0.8, "brightness": 0.7, "sound": "default" },
     "break_end": "gentle"
@@ -32,6 +32,7 @@ The easiest way: in **Settings → Themes**, duplicate a theme (+), tweak it, th
 }
 ```
 
+Use your palette's own colours; there's no need to make focus red or finished green.
 Everything except `format` is optional. Anything missing or invalid falls back to Classic.
 
 | field | values |
@@ -40,6 +41,7 @@ Everything except `format` is optional. Anything missing or invalid falls back t
 | `ring.thickness` | 1–12 (points) |
 | `ring.glow` | 0–24 (points) |
 | `ring.track_opacity` | 0–1, the unfilled part of the ring |
+| `ring.blend` | `hue` (around the colour wheel, e.g. red → yellow → green) or `direct` (straight between the two colours; best for palettes) |
 | `alerts.focus_end`, `alerts.break_end` | a preset name (`minimal`, `gentle`, `standard`, `maximal`, `flashing`) or an object: |
 | `…ring_ease` | seconds for the ring to ease into the overtime colour, 0–300 (0 = instant) |
 | `…edges` | screen edges: `off`, `brief`, `steady`, `pulse` |

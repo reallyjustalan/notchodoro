@@ -375,6 +375,9 @@ private struct ThemesPane: View {
                 DisclosureGroup("More options") {
                     ColorPicker("Long break", selection: color(\.longBreak), supportsOpacity: false)
                     ColorPicker("Idle", selection: color(\.idle), supportsOpacity: false)
+                    Picker("Colour blend", selection: bind(\.blend)) {
+                        ForEach(RingBlend.allCases) { Text($0.title).tag($0) }
+                    }
                     SliderRow(title: "Unfilled ring", value: bind(\.trackOpacity), range: 0...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
                     SliderRow(title: "Edge glow size", value: bind(\.edgeSize, .edge), range: 0.5...2, step: 0.1) { String(format: "%.1f×", $0) }
                     SliderRow(title: "Edge glow brightness", value: bind(\.edgeStrength, .edge), range: 0.2...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }

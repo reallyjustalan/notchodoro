@@ -22,11 +22,11 @@
     "background" : "clear"
   },
   "colors" : {
-    "finished" : "#98C379",
-    "focus" : "#E06C75",
+    "finished" : "#C678DD",
+    "focus" : "#61AFEF",
     "idle" : "#5C6370",
-    "long_break" : "#61AFEF",
-    "overtime" : "#C678DD",
+    "long_break" : "#98C379",
+    "overtime" : "#E06C75",
     "short_break" : "#56B6C2"
   },
   "edge_glow" : {
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "One Dark",
   "ring" : {
+    "blend" : "direct",
     "glow" : 8,
     "thickness" : 4,
     "track_opacity" : 0.55

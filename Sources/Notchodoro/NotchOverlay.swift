@@ -302,7 +302,7 @@ final class NotchOverlay {
             // A beat of "finished", then into the overtime colour (eased or instant).
             let t = elapsed - 0.5
             let c = t <= 0 ? theme.done.nsColor
-                : ease > 0 ? Theme.blend(theme.done.nsColor, theme.overtimeColor(phase), CGFloat(min(1, t / ease)))
+                : ease > 0 ? theme.mix(theme.done.nsColor, theme.overtimeColor(phase), CGFloat(min(1, t / ease)))
                 : theme.overtimeColor(phase)
             draw(progress: 1, color: c, force: true)
         }

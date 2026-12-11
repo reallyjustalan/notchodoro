@@ -35,6 +35,7 @@
   "format" : "notchodoro-theme",
   "name" : "Bold",
   "ring" : {
+    "blend" : "hue",
     "glow" : 12,
     "thickness" : 6,
     "track_opacity" : 0.55

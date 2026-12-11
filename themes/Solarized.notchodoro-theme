@@ -22,12 +22,12 @@
     "background" : "clear"
   },
   "colors" : {
-    "finished" : "#859900",
-    "focus" : "#DC322F",
-    "idle" : "#839496",
-    "long_break" : "#268BD2",
-    "overtime" : "#6C71C4",
-    "short_break" : "#2AA198"
+    "finished" : "#2AA198",
+    "focus" : "#268BD2",
+    "idle" : "#657B83",
+    "long_break" : "#859900",
+    "overtime" : "#D33682",
+    "short_break" : "#6C71C4"
   },
   "edge_glow" : {
     "size" : 1,
@@ -36,6 +36,7 @@
   "format" : "notchodoro-theme",
   "name" : "Solarized",
   "ring" : {
+    "blend" : "direct",
     "glow" : 4,
     "thickness" : 3,
     "track_opacity" : 0.55
