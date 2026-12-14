@@ -127,11 +127,18 @@ fi
 # --- verify via brew ---
 step "Verify with brew"
 brew trust --tap "${TAP_REPO/homebrew-/}" >/dev/null 2>&1 || true
-brew update >/dev/null 2>&1 || true
-brew audit --cask --online "${TAP_REPO/homebrew-/}/notchodoro"
-INFO="$(brew info --cask "${TAP_REPO/homebrew-/}/notchodoro" | head -1)"
+# GitHub can take a little while to serve the pushed cask; retry before giving up.
+INFO=""
+for attempt in 1 2 3 4 5 6; do
+    brew update >/dev/null 2>&1 || true
+    INFO="$(brew info --cask "${TAP_REPO/homebrew-/}/notchodoro" 2>/dev/null | grep -v '^Warning' | head -1)"
+    [[ "$INFO" == *"$VERSION"* ]] && break
+    echo "brew still sees an old version (attempt $attempt); waiting…"
+    sleep 10
+done
 echo "$INFO"
-[[ "$INFO" == *"$VERSION"* ]] || die "brew still reports an old version: $INFO"
+[[ "$INFO" == *"$VERSION"* ]] || die "brew still reports an old version after a minute: $INFO (the release is published; re-run to verify)"
+brew audit --cask --online "${TAP_REPO/homebrew-/}/notchodoro"
 
 step "Released Notchodoro $VERSION"
 echo "Users update with: brew upgrade --cask notchodoro"
