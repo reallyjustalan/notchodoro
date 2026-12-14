@@ -39,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.settingsChanged() }
         }
 
+        UpdateChecker.shared.start()
+
         engine.onTick = { [weak self] in self?.refresh() }
         engine.onPlannedTimeReached = { [weak self] phase in
             let theme = Settings.shared.theme

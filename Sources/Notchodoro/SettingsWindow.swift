@@ -507,6 +507,7 @@ private final class GeneralModel: ObservableObject {
 
 private struct GeneralPane: View {
     @ObservedObject var model: GeneralModel
+    @ObservedObject private var updates = UpdateChecker.shared
     let preview: (ThemeChange) -> Void
     @AppStorage("sound") private var sound: SoundLevel = .soft
     @AppStorage("ringShape") private var shape: RingShape = .notch
@@ -540,6 +541,22 @@ private struct GeneralPane: View {
                 Toggle("Show ring when idle", isOn: $ringWhenIdle)
                 Toggle("Open card on hover", isOn: $tabOnHover)
                 Toggle("Countdown in menu bar", isOn: $menuBarTimer)
+            }
+            Section {
+                LabeledContent("Version \(updates.current)") {
+                    HStack(spacing: 10) {
+                        switch updates.status {
+                        case .checking: ProgressView().controlSize(.small)
+                        case .upToDate: Text("Up to date").foregroundStyle(.secondary)
+                        case .failed: Text("Couldn't check").foregroundStyle(.secondary)
+                        case .available(let v):
+                            Button("Update to \(v)…") { updates.offerUpdate() }.buttonStyle(.borderedProminent)
+                        case .idle: EmptyView()
+                        }
+                        Button("Check Now") { updates.check() }.disabled(updates.status == .checking)
+                    }
+                }
+                Toggle("Check for updates automatically", isOn: Binding(get: { updates.automatic }, set: { updates.automatic = $0 }))
             }
             Section {
                 Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))

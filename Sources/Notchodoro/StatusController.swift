@@ -133,6 +133,14 @@ final class StatusController: NSObject, NSMenuDelegate {
     private func rebuild() {
         menu.removeAllItems()
 
+        if let v = UpdateChecker.shared.available {
+            let update = ActionItem("Update Available: Notchodoro \(v)…") { UpdateChecker.shared.offerUpdate() }
+            update.attributedTitle = NSAttributedString(string: update.title, attributes: [.font: NSFont.menuFont(ofSize: 0).bold])
+            update.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+            menu.addItem(update)
+            menu.addItem(.separator())
+        }
+
         if engine.phase != .idle { // idle is self-evident; no header needed
             let header = NSMenuItem()
             header.attributedTitle = headerTitle()

@@ -35,6 +35,9 @@
   Muted in Settings → General silences every alert. Pulse turns steady if Reduce Motion is on.
 - **Community themes**: `.notchodoro-theme` files; double-click or drag one onto Settings → Themes to add it.
   Format and sharing: [themes/README.md](themes/README.md).
+- **Updates**: Notchodoro checks GitHub for a new release on launch and daily (one anonymous request; turn it off in
+  Settings → General). When there is one, the menu shows **Update Available**; with Homebrew, *Update Now* opens
+  Terminal and runs `brew update && brew upgrade --cask notchodoro`, then reopens the app.
 - **No notch?** The ring draws its own notch at the top centre, or pick *Along the top edge* in Settings → General.
 - **Log**: `~/Library/Application Support/Notchodoro/log.csv`, one row per session (see [Log format](#log-format)).
 
@@ -136,6 +139,7 @@ tools/make-theme-gallery.sh renders assets/themes.png from themes/
   SessionLog.swift        CSV log v2: writing, reading, deleting / restoring, v1 migration
   LogView.swift           Settings → Log: summary squares, heatmap, session list, delete + undo
   Settings.swift          UserDefaults-backed preferences
+  UpdateChecker.swift     checks GitHub releases; offers brew upgrade / release page
   Sound.swift             alert sounds: library (Mac / ~/Library/Sounds / added), import, playback
 ```
 
@@ -150,5 +154,6 @@ $APP --preview-alert work            # play the active theme's alert preview: wo
 $APP --export-themes themes          # rewrite the built-in theme files in themes/ and quit
 NOTCHODORO_LOG_DIR=/tmp/x $APP       # use a scratch log folder instead of the real one
 NOTCHODORO_SOUNDS_DIR=/tmp/s $APP    # use a scratch folder for added sounds
+NOTCHODORO_UPDATE_URL=file:///tmp/r.json $APP  # fake "latest release" ({"tag_name":"v9.9","html_url":"…"})
 ```
 (Glass doesn't render offscreen, so snapshot backgrounds appear plain; they're for checking layout.)
